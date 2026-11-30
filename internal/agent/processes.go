@@ -128,12 +128,15 @@ func CWDs(pids []int) (map[int]string, error) {
 	return ParseCWDs(string(out)), nil
 }
 
-// ps runs ps. It exits 1 when some of the processes or terminals asked
-// for are gone, still printing the others.
+// ps runs ps. A silent exit 1 means no match. On macOS an invalid tty
+// also exits 1, with a diagnostic instead of the process list.
 func ps(args ...string) (string, error) {
 	out, err := exec.Command("ps", args...).Output()
 	var exit *exec.ExitError
 	if errors.As(err, &exit) && exit.ExitCode() == 1 {
+		if diagnostic := strings.TrimSpace(string(exit.Stderr)); diagnostic != "" {
+			return "", fmt.Errorf("%w: %s", err, diagnostic)
+		}
 		return string(out), nil
 	}
 	return string(out), err
