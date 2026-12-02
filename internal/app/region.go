@@ -28,7 +28,7 @@ func (a *app) region(c *ui.Context, r *layout.Region) {
 			ui.Box(c).Absolute().Left(0).Right(0).Bottom(0).Height(1).Background(a.theme.Border)
 			ui.Row(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).AlignItems(ui.Center).Gap(2).Children(func() {
 				a.tabs(c, r, views, fixed)
-				a.regionMenu(c, r)
+				a.regionMenu(c, r, nil)
 				if p := a.state.CurrentPerspective(); p != nil && r == p.Columns[len(p.Columns)-1] {
 					bar = a.viewBar(c).FocusWithin()
 				}

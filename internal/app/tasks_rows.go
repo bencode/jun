@@ -3,7 +3,6 @@ package app
 import (
 	"cmp"
 	"slices"
-	"time"
 
 	"github.com/bencode/jun/internal/goals"
 )
@@ -17,7 +16,6 @@ type taskFolds struct {
 type taskRowKind string
 
 const (
-	rowHeading    taskRowKind = "heading"     // Now or Goals
 	rowGoal       taskRowKind = "goal"        // an open goal, or an ended one once shown
 	rowTask       taskRowKind = "task"        // a task, under its goal or in Now
 	rowEnded      taskRowKind = "ended"       // the fold of a goal's ended tasks
@@ -34,39 +32,40 @@ type taskRow struct {
 	Now   bool // a task in Now, which names its goal
 }
 
-// The headings' rows tell their section by their goal's ID, none.
+// tasksTab is the tab Tasks shows, as layout.State keeps it.
+type tasksTab string
+
 const (
-	headingNow   = -1
-	headingGoals = -2
+	tabNow   tasksTab = ""      // the tasks at work
+	tabGoals tasksTab = "goals" // the goals and their tasks
 )
 
-// taskRows is what Tasks lists, top to bottom: Now, the tasks at work or
-// ended today; the open goals, each with its tasks to do and the fold of
-// those ended; the fold of the ended goals, each with all its tasks.
-func taskRows(b goals.Book, now time.Time, f taskFolds) []taskRow {
+// tasksTabs is the tabs, in the order they show.
+var tasksTabs = []tasksTab{tabNow, tabGoals}
+
+// taskRows is what the tab of Tasks lists, top to bottom. Now: the tasks
+// at work, the most pressing first, then the longest at work. Goals: the
+// open goals, each with its tasks to do and the fold of those ended; the
+// fold of the ended goals, each with all its tasks.
+func taskRows(b goals.Book, tab tasksTab, f taskFolds) []taskRow {
 	all := goals.SelectTasks(b, goals.TaskFilter{All: true})
-	of := func(goal int) []goals.Task {
-		return slices.DeleteFunc(slices.Clone(all), func(t goals.Task) bool { return t.Goal != goal })
-	}
 	task := func(t goals.Task, depth int, current bool) taskRow {
 		g, _ := b.Goal(t.Goal)
 		return taskRow{Kind: rowTask, Depth: depth, Goal: g, Task: t, Now: current}
 	}
-	depth := func(g goals.Goal) int { return len(b.Chain(g.ID)) - 1 }
-	var rows []taskRow
-	current := slices.DeleteFunc(slices.Clone(all), func(t goals.Task) bool { return t.State != goals.TaskDoing && !endedOn(t, now) })
-	if len(current) > 0 {
-		rows = append(rows, taskRow{Kind: rowHeading, Goal: goals.Goal{ID: headingNow}})
-		for _, t := range current {
+	if tab == tabNow {
+		var rows []taskRow
+		for _, t := range doingTasks(all) {
 			rows = append(rows, task(t, 0, true))
 		}
+		return rows
 	}
-	open := goals.SelectGoals(b, goals.GoalFilter{})
-	if len(open) > 0 {
-		rows = append(rows, taskRow{Kind: rowHeading, Goal: goals.Goal{ID: headingGoals}})
+	of := func(goal int) []goals.Task {
+		return slices.DeleteFunc(slices.Clone(all), func(t goals.Task) bool { return t.Goal != goal })
 	}
-	for _, g := range open {
-		d := depth(g)
+	var rows []taskRow
+	for _, g := range goals.SelectGoals(b, goals.GoalFilter{}) {
+		d := len(b.Chain(g.ID)) - 1
 		rows = append(rows, taskRow{Kind: rowGoal, Depth: d, Goal: g})
 		tasks := of(g.ID)
 		ended := slices.DeleteFunc(slices.Clone(tasks), func(t goals.Task) bool { return !taskEnded(t) })
@@ -100,12 +99,22 @@ func taskRows(b goals.Book, now time.Time, f taskFolds) []taskRow {
 	return rows
 }
 
-func taskEnded(t goals.Task) bool { return t.State == goals.TaskDone || t.State == goals.TaskDropped }
-
-// endedOn tells whether the task ended on now's day, where the user is.
-func endedOn(t goals.Task, now time.Time) bool {
-	return t.Ended != nil && t.Ended.Local().Format(time.DateOnly) == now.Local().Format(time.DateOnly)
+// doingTasks is the tasks at work, P0 first, then those started earliest.
+func doingTasks(tasks []goals.Task) []goals.Task {
+	doing := slices.DeleteFunc(slices.Clone(tasks), func(t goals.Task) bool { return t.State != goals.TaskDoing })
+	started := func(t goals.Task) int64 {
+		if t.Started == nil {
+			return 0
+		}
+		return t.Started.UnixNano()
+	}
+	slices.SortStableFunc(doing, func(x, y goals.Task) int {
+		return cmp.Or(cmp.Compare(slices.Index(goals.Priorities, x.Priority), slices.Index(goals.Priorities, y.Priority)), cmp.Compare(started(x), started(y)))
+	})
+	return doing
 }
+
+func taskEnded(t goals.Task) bool { return t.State == goals.TaskDone || t.State == goals.TaskDropped }
 
 // monthGroup is tasks of All Tasks that ended in one month, or that have
 // not ended.

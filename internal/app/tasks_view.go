@@ -5,7 +5,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/bencode/jun/internal/goals"
 	"github.com/bencode/jun/internal/layout"
@@ -15,34 +14,71 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// tasksView lists the goals and their tasks, Now first. Agents change
-// them with jun tool; the view only reads them.
+// tasksView lists, in two tabs, the tasks at work, Now, and the goals with
+// their tasks, Goals. Agents change them with jun tool; the view only reads
+// them.
 func (a *app) tasksView(c *ui.Context) {
-	c.After(time.Minute) // for Now to drop what ended yesterday
-	rows := taskRows(a.goals, time.Now(), a.taskFolds)
+	tab := a.shownTasksTab()
+	rows := taskRows(a.goals, tab, a.taskFolds)
 	ui.Column(c.Key("tasks")).Fill().Children(func() {
-		a.tasksBar(c)
-		if len(rows) == 0 {
-			ui.Column(c).Grow(1).FillWidth().AlignItems(ui.Center).Justify(ui.Center).Padding(12).Children(func() {
-				ui.Text(c, a.text("Agents add goals and tasks here, with jun tool goal and task.", "agent 用 jun tool goal 和 task 建目标和任务。")).
-					TextColor(a.theme.TextMuted)
-			})
+		a.tasksBar(c, tab)
+		if len(rows) > 0 {
+			a.taskList(c, rows)
 			return
 		}
-		a.taskList(c, rows)
+		empty := a.text("Agents add goals and tasks here, with jun tool goal and task.", "agent 用 jun tool goal 和 task 建目标和任务。")
+		if tab == tabNow && len(a.goals.Tasks) > 0 {
+			empty = a.text("No task is at work.", "没有进行中的任务。")
+		}
+		ui.Column(c).Grow(1).FillWidth().AlignItems(ui.Center).Justify(ui.Center).Padding(12).Children(func() {
+			ui.Text(c, empty).TextColor(a.theme.TextMuted)
+		})
 	})
 }
 
-// tasksBar counts the tasks at work and to do, and opens All Tasks.
-func (a *app) tasksBar(c *ui.Context) {
-	count := func(s goals.TaskState) int {
-		return len(goals.SelectTasks(a.goals, goals.TaskFilter{States: []goals.TaskState{s}}))
-	}
-	ui.Row(c).FillWidth().Height(32).Shrink(0).Padding(0, 6, 0, 12).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, fmt.Sprintf(a.text("%d doing · %d to do", "进行中 %d · 待办 %d"), count(goals.TaskDoing), count(goals.TaskTodo))).
-			FontSize(theme.Caption).TextColor(a.theme.TextMuted).SingleLine().Ellipsis("…").Grow(1).MinWidth(0)
-		ui.Button(c, a.kindName(layout.ViewAllTasks)).Height(24).FontSize(theme.Caption).Shrink(0).OnClick(a.openAllTasks)
+// tasksBar switches the tabs. All Tasks, seldom wanted, is in the menu of
+// the title of Tasks.
+func (a *app) tasksBar(c *ui.Context, tab tasksTab) {
+	shown := slices.Index(tasksTabs, tab)
+	doing := len(goals.SelectTasks(a.goals, goals.TaskFilter{States: []goals.TaskState{goals.TaskDoing}}))
+	ui.Row(c).FillWidth().Height(36).Shrink(0).Padding(0, 6, 0, 12).AlignItems(ui.Center).Children(func() {
+		ui.Segmented(c, &shown,
+			fmt.Sprintf(a.text("Now %d", "当前 %d"), doing),
+			fmt.Sprintf(a.text("Goals %d", "目标 %d"), len(goals.SelectGoals(a.goals, goals.GoalFilter{}))),
+		).Label(a.text("Show", "显示")).Height(24).FontSize(theme.Caption)
 	})
+	if tasksTabs[shown] != tab {
+		a.showTasksTab(tasksTabs[shown])
+		c.Invalidate()
+	}
+}
+
+// tasksMenu is what the menu of the title of Tasks adds.
+func (a *app) tasksMenu(m *ui.Menu) {
+	if m.Item(a.kindName(layout.ViewAllTasks)).Chosen() {
+		a.openAllTasks()
+	}
+}
+
+// shownTasksTab is the tab Tasks shows: Now for one Jun does not know, as a
+// later version may have kept.
+func (a *app) shownTasksTab() tasksTab {
+	if tab := tasksTab(a.state.TasksTab); slices.Contains(tasksTabs, tab) {
+		return tab
+	}
+	return tabNow
+}
+
+// showTasksTab shows the tab from its top, none of its rows chosen, and
+// keeps it for the next run.
+func (a *app) showTasksTab(tab tasksTab) {
+	if a.shownTasksTab() == tab {
+		return
+	}
+	a.state.TasksTab = string(tab)
+	a.taskRowSel, a.selectedTask = -1, 0
+	a.tasksList.ScrollIntoView(0)
+	a.layoutChanged()
 }
 
 // taskList keeps the keyboard on the list, as messageList does: ↩ opens
@@ -123,10 +159,6 @@ func (a *app) taskRowView(c *ui.Context, r taskRow, chosen bool) bool {
 	muted := a.messageMuted(chosen)
 	row := ui.Column(c).FillWidth().Padding(4, 6, 4, 6+float32(r.Depth)*memberIndent).Radius(4).Gap(2)
 	row.Children(func() {
-		if r.Kind == rowHeading {
-			ui.Text(c, a.taskHeading(r)).FontSize(theme.Caption).TextColor(muted)
-			return
-		}
 		if r.Kind == rowEnded || r.Kind == rowEndedGoals {
 			mark := map[bool]string{false: " ▸", true: " ▾"}[a.foldOpen(r)]
 			label := a.text("Ended %d", "已结束 %d")
@@ -151,13 +183,6 @@ func (a *app) taskRowView(c *ui.Context, r taskRow, chosen bool) bool {
 		}
 	})
 	return row.Clicked()
-}
-
-func (a *app) taskHeading(r taskRow) string {
-	if r.Goal.ID == headingNow {
-		return a.text("Now", "当前")
-	}
-	return a.text("Goals", "目标")
 }
 
 func (a *app) goalRowContent(c *ui.Context, g goals.Goal, chosen bool) {
@@ -241,9 +266,6 @@ func (a *app) askColor(chosen bool) ui.Color {
 
 // taskRowLabel is the row for assistive technology.
 func (a *app) taskRowLabel(r taskRow) string {
-	if r.Kind == rowHeading {
-		return a.taskHeading(r)
-	}
 	if r.Kind == rowGoal {
 		return fmt.Sprintf("G%d %s", r.Goal.ID, r.Goal.Title)
 	}
@@ -268,8 +290,8 @@ func (a *app) openAsks(task int) int {
 	return n
 }
 
-// revealTask shows the task in Tasks, chosen: Global and Tasks show, and the
-// folds it is under open.
+// revealTask shows the task in Tasks, chosen: Global and Tasks show, on
+// Goals, and the folds it is under open.
 func (a *app) revealTask(id int) {
 	t, ok := a.goals.Task(id)
 	if !ok {
@@ -287,8 +309,9 @@ func (a *app) revealTask(id int) {
 		a.state.GlobalVisible, v.Show = true, true
 		a.globalChanged()
 	}
-	rows := taskRows(a.goals, time.Now(), a.taskFolds)
-	i := slices.IndexFunc(rows, func(r taskRow) bool { return r.Kind == rowTask && !r.Now && r.Task.ID == id })
+	a.showTasksTab(tabGoals)
+	rows := taskRows(a.goals, tabGoals, a.taskFolds)
+	i := slices.IndexFunc(rows, func(r taskRow) bool { return r.Kind == rowTask && r.Task.ID == id })
 	a.taskRowSel, a.selectedTask = i, id
 	a.tasksList.Selected = &a.taskRowSel // Tasks may not have shown yet
 	a.tasksList.ScrollIntoView(i)
