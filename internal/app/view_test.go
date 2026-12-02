@@ -13,7 +13,11 @@ import (
 func testNewApp(t *testing.T) *app {
 	t.Helper()
 	shell := filepath.Join(t.TempDir(), "shell")
-	if err := os.WriteFile(shell, []byte("#!/bin/sh\nexec /bin/sh -i\n"), 0700); err != nil {
+	// bash where there is one: dash, Ubuntu's sh, does not show a line
+	// typed before its prompt again after it, so its output would follow
+	// the prompt on the line.
+	script := "#!/bin/sh\ncommand -v bash >/dev/null && exec bash --norc --noprofile -i\nexec /bin/sh -i\n"
+	if err := os.WriteFile(shell, []byte(script), 0700); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("SHELL", shell)
