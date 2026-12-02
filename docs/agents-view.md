@@ -47,7 +47,7 @@ The **Agents** view, in Global, shows every coding agent running in Jun's termin
 
 **Tasks**, in Global between Agents and Messages, is the goals and tasks agents keep with [`jun tool goal` and `task`](agent-tools.md#goal-and-task). It only shows them: agents change them.
 
-- The bar switches between two tabs, **Now** and **Goals**, each with its count, and **All Tasks** opens the [tab of every task](#all-tasks). Below it, the tasks doing and to do are counted. Jun keeps the tab shown across runs.
+- Two tabs, **Now** and **Goals**, each with its count, switch what Tasks lists. Jun keeps the tab shown across runs. **⋯ → All Tasks**, in the title of Tasks, opens the [tab of every task](#all-tasks).
 - **Now** is the tasks doing, `P0` first, then the longest at work, each with the title of its goal. Tasks that ended stay under their goals.
 - **Goals** is the open goals as a tree, each with its tasks to do and doing. Goals show their number, such as `G2`, their period and their due date.
   - A task shows its state (○ to do, ◐ doing, ✓ done, × dropped), its number, such as `T4`, its title, its [priority](agent-tools.md#goal-and-task) when it is `P0`, in red, or `P1`, in orange, `ask N` when N messages about it still ask for you, and who follows it.
@@ -59,7 +59,7 @@ The **Agents** view, in Global, shows every coding agent running in Jun's termin
 
 ### All Tasks
 
-**All Tasks**, in the command palette or the bar of Tasks, opens a tab of every task, ended ones too. Each perspective has one at most: opened again, it shows the one there.
+**All Tasks**, in the command palette or the ⋯ of Tasks, opens a tab of every task, ended ones too. Each perspective has one at most: opened again, it shows the one there.
 
 - The filter: text found in the title, the outcome or the text; any of the four states, all when none is on; who follows it; its project.
 - Tasks not ended come first, then those ended, by month, the latest first. Only those not ended show until you open a month; with text in the filter, all show.

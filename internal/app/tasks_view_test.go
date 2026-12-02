@@ -60,24 +60,68 @@ func TestAMessagesTaskShowsInTasks(t *testing.T) {
 	}
 }
 
-func TestAllTasksOpensOnce(t *testing.T) {
-	a, tt, _ := tasksApp(t)
-	count := func() int {
-		n := 0
-		for _, r := range a.perspectiveTabRegions() {
-			for _, v := range r.Views {
-				if v.Kind == layout.ViewAllTasks {
-					n++
-				}
+// allTasksTabs counts the All Tasks tabs of the perspective.
+func allTasksTabs(a *app) int {
+	n := 0
+	for _, r := range a.perspectiveTabRegions() {
+		for _, v := range r.Views {
+			if v.Kind == layout.ViewAllTasks {
+				n++
 			}
 		}
-		return n
 	}
+	return n
+}
+
+func TestTheMenuOfTasksOpensAllTasks(t *testing.T) {
+	a, tt, _ := tasksApp(t)
+	a.toggleGlobalView(a.globalOf(layout.ViewTasks).ID)
+	tt.Frame()
+	click(t, tt, "Tasks menu")
+	if err := tt.ChooseMenuItem("All Tasks"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if allTasksTabs(a) != 1 {
+		t.Fatal("the menu of Tasks did not open All Tasks")
+	}
+	// Tasks first, its item joins Global's menu, which no other ⋯ shadows.
+	a.toggleGlobalView(a.globalOf(layout.ViewAgents).ID)
+	for _, r := range a.perspectiveTabRegions() {
+		for _, v := range r.Views {
+			if v.Kind == layout.ViewAllTasks {
+				a.closeView(r.ID, v.ID)
+			}
+		}
+	}
+	tt.Frame()
+	if tt.HasText("Tasks menu") {
+		t.Fatal("Tasks first has a menu of its own")
+	}
+	menu(t, tt, a, a.state.Global, "All Tasks")
+	tt.Frame()
+	if allTasksTabs(a) != 1 {
+		t.Fatal("Global's menu did not open All Tasks")
+	}
+}
+
+func TestAnUnknownTasksTabShowsNow(t *testing.T) {
+	a, tt, _ := tasksApp(t)
+	a.state.TasksTab = "later"
+	a.toggleGlobalView(a.globalOf(layout.ViewTasks).ID)
+	tt.Frame()
+	if a.shownTasksTab() != tabNow || !tt.HasText("No task is at work.") {
+		t.Fatalf("tab %q shows %v", a.shownTasksTab(), tt.Texts())
+	}
+}
+
+func TestAllTasksOpensOnce(t *testing.T) {
+	a, tt, _ := tasksApp(t)
 	a.openAllTasks()
 	tt.Frame()
 	a.openAllTasks()
 	tt.Frame()
-	if count() != 1 || !tt.HasText("Write the notes") {
-		t.Fatalf("%d All Tasks tabs; shows %v", count(), tt.Texts())
+	if allTasksTabs(a) != 1 || !tt.HasText("Write the notes") {
+		t.Fatalf("%d All Tasks tabs; shows %v", allTasksTabs(a), tt.Texts())
 	}
 }

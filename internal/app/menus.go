@@ -72,7 +72,8 @@ func (a *app) arrangeName(arrange layout.GlobalArrange) string {
 	return a.text("Side by Side", "竖排")
 }
 
-func (a *app) regionMenu(c *ui.Context, r *layout.Region) {
+// regionMenu is the region's ⋯; items, if any, come first in it.
+func (a *app) regionMenu(c *ui.Context, r *layout.Region, items func(*ui.Menu)) {
 	button := iconButton(c, moreIcon, fmt.Sprintf("%s %d", a.text("Region menu", "区域菜单"), r.ID), 32, 16).
 		Tooltip(a.text("Region actions", "区域操作"))
 	if a.pendingFocus == r.ID && r.Active == 0 {
@@ -80,6 +81,10 @@ func (a *app) regionMenu(c *ui.Context, r *layout.Region) {
 		a.pendingFocus = 0
 	}
 	button.Menu(func(m *ui.Menu) {
+		if items != nil {
+			items(m)
+			m.Separator()
+		}
 		if r == a.state.Global {
 			for _, v := range r.Views {
 				if m.Item(a.title(v)).Checked(v.Show).Chosen() {

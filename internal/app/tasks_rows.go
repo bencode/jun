@@ -40,6 +40,9 @@ const (
 	tabGoals tasksTab = "goals" // the goals and their tasks
 )
 
+// tasksTabs is the tabs, in the order they show.
+var tasksTabs = []tasksTab{tabNow, tabGoals}
+
 // taskRows is what the tab of Tasks lists, top to bottom. Now: the tasks
 // at work, the most pressing first, then the longest at work. Goals: the
 // open goals, each with its tasks to do and the fold of those ended; the

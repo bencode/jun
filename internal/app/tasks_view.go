@@ -18,7 +18,7 @@ import (
 // their tasks, Goals. Agents change them with jun tool; the view only reads
 // them.
 func (a *app) tasksView(c *ui.Context) {
-	tab := tasksTab(a.state.TasksTab)
+	tab := a.shownTasksTab()
 	rows := taskRows(a.goals, tab, a.taskFolds)
 	ui.Column(c.Key("tasks")).Fill().Children(func() {
 		a.tasksBar(c, tab)
@@ -36,39 +36,48 @@ func (a *app) tasksView(c *ui.Context) {
 	})
 }
 
-// tasksBar switches the tabs, and below them counts the tasks at work and
-// to do and opens All Tasks, which a narrow Tasks keeps in sight.
+// tasksBar switches the tabs. All Tasks, seldom wanted, is in the menu of
+// the title of Tasks.
 func (a *app) tasksBar(c *ui.Context, tab tasksTab) {
-	count := func(s goals.TaskState) int {
-		return len(goals.SelectTasks(a.goals, goals.TaskFilter{States: []goals.TaskState{s}}))
-	}
-	tabs := []tasksTab{tabNow, tabGoals}
-	shown := slices.Index(tabs, tab)
-	ui.Row(c).FillWidth().Height(32).Shrink(0).Padding(0, 6, 0, 12).AlignItems(ui.Center).Children(func() {
+	shown := slices.Index(tasksTabs, tab)
+	doing := len(goals.SelectTasks(a.goals, goals.TaskFilter{States: []goals.TaskState{goals.TaskDoing}}))
+	ui.Row(c).FillWidth().Height(36).Shrink(0).Padding(0, 6, 0, 12).AlignItems(ui.Center).Children(func() {
 		ui.Segmented(c, &shown,
-			fmt.Sprintf(a.text("Now %d", "当前 %d"), count(goals.TaskDoing)),
+			fmt.Sprintf(a.text("Now %d", "当前 %d"), doing),
 			fmt.Sprintf(a.text("Goals %d", "目标 %d"), len(goals.SelectGoals(a.goals, goals.GoalFilter{}))),
-		).Label(a.text("Show", "显示")).Height(22).FontSize(theme.Caption)
+		).Label(a.text("Show", "显示")).Height(24).FontSize(theme.Caption)
 	})
-	if shown >= 0 && tabs[shown] != tab {
-		a.showTasksTab(tabs[shown])
+	if tasksTabs[shown] != tab {
+		a.showTasksTab(tasksTabs[shown])
 		c.Invalidate()
 	}
-	ui.Row(c).FillWidth().Height(28).Shrink(0).Padding(0, 6, 0, 12).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, fmt.Sprintf(a.text("%d doing · %d to do", "进行中 %d · 待办 %d"), count(goals.TaskDoing), count(goals.TaskTodo))).
-			FontSize(theme.Caption).TextColor(a.theme.TextMuted).SingleLine().Ellipsis("…").Grow(1).MinWidth(0)
-		ui.Button(c, a.kindName(layout.ViewAllTasks)).Height(24).FontSize(theme.Caption).Shrink(0).OnClick(a.openAllTasks)
-	})
 }
 
-// showTasksTab shows the tab, none of its rows chosen, and keeps it for the
-// next run.
+// tasksMenu is what the menu of the title of Tasks adds.
+func (a *app) tasksMenu(m *ui.Menu) {
+	if m.Item(a.kindName(layout.ViewAllTasks)).Chosen() {
+		a.openAllTasks()
+	}
+}
+
+// shownTasksTab is the tab Tasks shows: Now for one Jun does not know, as a
+// later version may have kept.
+func (a *app) shownTasksTab() tasksTab {
+	if tab := tasksTab(a.state.TasksTab); slices.Contains(tasksTabs, tab) {
+		return tab
+	}
+	return tabNow
+}
+
+// showTasksTab shows the tab from its top, none of its rows chosen, and
+// keeps it for the next run.
 func (a *app) showTasksTab(tab tasksTab) {
-	if tasksTab(a.state.TasksTab) == tab {
+	if a.shownTasksTab() == tab {
 		return
 	}
 	a.state.TasksTab = string(tab)
 	a.taskRowSel, a.selectedTask = -1, 0
+	a.tasksList.ScrollIntoView(0)
 	a.layoutChanged()
 }
 
