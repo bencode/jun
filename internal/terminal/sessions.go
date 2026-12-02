@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -68,28 +67,6 @@ func (s *Store) SetEnv(env func(ID) []string) { s.env = env }
 
 // Theme returns the sessions' theme.
 func (s *Store) Theme() *ghostty.Theme { return s.theme }
-
-// shellCommand starts the user's login shell, as the terminal does by
-// default, after the shell's process writes its ID to report: exec keeps
-// the process, so the ID, the terminal and the exit code are the shell's.
-// A shell that cannot run is left to the terminal's default, which fails
-// to start it, so that the failure shows rather than closing as an exit.
-func shellCommand(report string) []string {
-	shell := os.Getenv("SHELL")
-	if shell == "" {
-		shell = "/bin/zsh"
-	}
-	if _, err := exec.LookPath(shell); err != nil {
-		return nil
-	}
-	return []string{"/bin/zsh", "-fc", `print -r -- $$ > $1; exec -a "-${2:t}" $2`, "jun-shell", report, shell}
-}
-
-// programCommand runs argv after its process writes its ID to report, as
-// shellCommand does.
-func programCommand(report string, argv []string) []string {
-	return append([]string{"/bin/zsh", "-fc", `print -r -- $$ > $1; shift; exec "$@"`, "jun-program", report}, argv...)
-}
 
 // ShellPID returns the process ID of the session's shell once it reported it.
 func (s *Session) ShellPID() (int, bool) {
