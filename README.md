@@ -1,8 +1,8 @@
 # Jun
 
-A native macOS workspace for running terminal coding agents (Claude Code, Codex, Pi) side by side, across projects.
+A native workspace for macOS and Linux, for running terminal coding agents (Claude Code, Codex, Pi) side by side, across projects.
 
-- **Platform**: Apple Silicon Mac, macOS 13 or later
+- **Platform**: Apple Silicon Mac, macOS 13 or later; Linux on x86-64 and ARM64, with GTK 3 and glibc 2.28 or later (Ubuntu 22.04 and later)
 - **Built with**: Go and [MyGo](https://github.com/egoist/mygo); terminals rendered on the GPU by Ghostty; no WebView
 - **AI**: none of its own. Jun runs the agent CLIs you already have, and makes no AI API calls.
 - **Status**: 0.3.0. Ad-hoc signed, with no automatic updates.
@@ -35,7 +35,20 @@ go tool mygo build -platform darwin/arm64
 
 - Then drag `build/darwin-arm64/Jun.app` into **Applications**.
 
-### Optional: `jun` command
+### Linux
+
+Build on any machine, a Mac included, for `linux/amd64` or `linux/arm64`:
+
+```sh
+go tool mygo build -platform linux/amd64
+```
+
+- Install the Debian package, on Ubuntu or Debian: `sudo apt install ./build/linux-amd64/jun_<version>_amd64.deb`. It puts Jun in `/opt/jun`, the `jun` command in `/usr/bin`, and Jun in the applications menu.
+- Or the RPM package, on Fedora: `sudo dnf install ./build/linux-amd64/jun-<version>-1.x86_64.rpm`.
+- Or, without root, run `install.sh` beside `jun-<version>-linux-amd64.tar.gz`: it installs Jun for you, in `~/.local`.
+- Shortcuts use Ctrl+Shift where macOS uses ⌘: see [Keyboard Shortcuts on Linux](docs/shortcuts.md#on-linux).
+
+### Optional: `jun` command on macOS
 
 ```sh
 alias jun=/Applications/Jun.app/Contents/MacOS/Jun
