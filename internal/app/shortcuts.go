@@ -22,18 +22,30 @@ type keyCombo struct {
 	key  ui.Key
 }
 
+// combo is the shortcut written for macOS as mods+key, on this platform
+// (platformMods).
+func combo(mods ui.Modifiers, key ui.Key) keyCombo {
+	return keyCombo{platformMods(mods, key), key}
+}
+
+// onShortcut declares the handler of the shortcut written for macOS as
+// mods+key, on this platform.
+func onShortcut(c *ui.Context, mods ui.Modifiers, key ui.Key, handler func()) {
+	c.OnShortcut(platformMods(mods, key), key, handler)
+}
+
 var (
-	commandPaletteKeys = keyCombo{ui.Super, ui.KeyK}
-	reviewChangesKeys  = keyCombo{ui.Super | ui.Shift, ui.KeyD}
-	openProjectKeys    = keyCombo{ui.Super, ui.KeyO}
-	newTerminalKeys    = keyCombo{ui.Super, ui.KeyT}
-	closeTabKeys       = keyCombo{ui.Super, ui.KeyW}
-	toggleSideKeys     = keyCombo{ui.Super, ui.KeyB}
-	newPerspectiveKeys = keyCombo{ui.Super | ui.Shift, ui.KeyN}
-	goToHeadingKeys    = keyCombo{ui.Super | ui.Shift, ui.KeyO}
-	noteKeys           = keyCombo{ui.Super | ui.Shift, ui.KeyM}
-	shelveProjectKeys  = keyCombo{ui.Ctrl | ui.Super, ui.KeyH}
-	shelfKeys          = keyCombo{ui.Ctrl | ui.Super, ui.Key0}
+	commandPaletteKeys = combo(ui.Super, ui.KeyK)
+	reviewChangesKeys  = combo(ui.Super|ui.Shift, ui.KeyD)
+	openProjectKeys    = combo(ui.Super, ui.KeyO)
+	newTerminalKeys    = combo(ui.Super, ui.KeyT)
+	closeTabKeys       = combo(ui.Super, ui.KeyW)
+	toggleSideKeys     = combo(ui.Super, ui.KeyB)
+	newPerspectiveKeys = combo(ui.Super|ui.Shift, ui.KeyN)
+	goToHeadingKeys    = combo(ui.Super|ui.Shift, ui.KeyO)
+	noteKeys           = combo(ui.Super|ui.Shift, ui.KeyM)
+	shelveProjectKeys  = combo(ui.Ctrl|ui.Super, ui.KeyH)
+	shelfKeys          = combo(ui.Ctrl|ui.Super, ui.Key0)
 )
 
 // perspectiveKeys and projectKeys select the perspective or project at
@@ -45,7 +57,7 @@ func digitCombo(mods ui.Modifiers, index int) (keyCombo, bool) {
 	if index < 0 || index >= len(digitKeys) {
 		return keyCombo{}, false
 	}
-	return keyCombo{mods, digitKeys[index]}, true
+	return combo(mods, digitKeys[index]), true
 }
 
 // modifierNames are the modifiers in the order shortcuts show them, with
@@ -55,8 +67,25 @@ var modifierNames = []struct {
 	symbol, name string
 }{{ui.Ctrl, "⌃", "Ctrl"}, {ui.Super, "⌘", "CmdOrCtrl"}, {ui.Alt, "⌥", "Alt"}, {ui.Shift, "⇧", "Shift"}}
 
-// String shows the combo as menus do, such as ⌘⇧N.
+// wordOrder is the order of modifiers written as words, as GTK writes
+// them.
+var wordOrder = []struct {
+	mod  ui.Modifiers
+	name string
+}{{ui.Ctrl, "Ctrl"}, {ui.Super, "Super"}, {ui.Alt, "Alt"}, {ui.Shift, "Shift"}}
+
+// String shows the combo as menus do: ⌘⇧N on macOS, Ctrl+Shift+N
+// elsewhere.
 func (k keyCombo) String() string {
+	if !symbolKeys {
+		var parts []string
+		for _, m := range wordOrder {
+			if k.mods&m.mod != 0 {
+				parts = append(parts, m.name)
+			}
+		}
+		return strings.Join(append(parts, k.keyName()), "+")
+	}
 	var b strings.Builder
 	for _, m := range modifierNames {
 		if k.mods&m.mod != 0 {
@@ -86,12 +115,12 @@ func (k keyCombo) keyName() string {
 }
 
 func (a *app) shortcuts(c *ui.Context) {
-	c.OnShortcut(newTerminalKeys.mods, newTerminalKeys.key, func() {
+	onShortcut(c, newTerminalKeys.mods, newTerminalKeys.key, func() {
 		if r := a.tabsTarget(); r != nil {
 			a.newTerminal(r.ID)
 		}
 	})
-	c.OnShortcut(closeTabKeys.mods, closeTabKeys.key, func() {
+	onShortcut(c, closeTabKeys.mods, closeTabKeys.key, func() {
 		if a.peek.id != 0 {
 			a.closePeek()
 			return
@@ -102,43 +131,43 @@ func (a *app) shortcuts(c *ui.Context) {
 	})
 	// ⌘B, ⌘K, ⌘O and ⌘⇧D belong to the menu bar (applicationMenu), which
 	// takes them before the view, dialogs open or not.
-	c.OnShortcut(peekKeys.mods, peekKeys.key, a.peekNext)
+	onShortcut(c, peekKeys.mods, peekKeys.key, a.peekNext)
 	if a.peek.id != 0 {
-		c.OnShortcut(ui.Super, ui.KeyEnter, a.openPeekedTab)
+		onShortcut(c, ui.Super, ui.KeyEnter, a.openPeekedTab)
 	}
-	c.OnShortcut(ui.Super, ui.KeyP, a.searchFiles)
-	c.OnShortcut(noteKeys.mods, noteKeys.key, a.noteHere)
-	c.OnShortcut(ui.Super, ui.KeyEqual, func() { a.setTextSize(a.textSize() + 1) })
-	c.OnShortcut(ui.Super|ui.Shift, ui.KeyEqual, func() { a.setTextSize(a.textSize() + 1) })
-	c.OnShortcut(ui.Super, ui.KeyMinus, func() { a.setTextSize(a.textSize() - 1) })
-	c.OnShortcut(ui.Super, ui.Key0, func() { a.setTextSize(defaultTextSize) })
-	c.OnShortcut(ui.Ctrl, ui.KeyTab, func() { a.cycleTab(1) })
-	c.OnShortcut(ui.Ctrl|ui.Shift, ui.KeyTab, func() { a.cycleTab(-1) })
-	c.OnShortcut(ui.Super|ui.Shift, ui.KeyBracketRight, func() { a.cycleTab(1) })
-	c.OnShortcut(ui.Super|ui.Shift, ui.KeyBracketLeft, func() { a.cycleTab(-1) })
-	c.OnShortcut(ui.Super, ui.KeyBracketLeft, a.routeBack)
-	c.OnShortcut(ui.Super, ui.KeyBracketRight, a.routeForward)
-	c.OnShortcut(ui.Super|ui.Alt, ui.KeyLeft, func() { a.focusDirection(focusLeft) })
-	c.OnShortcut(ui.Super|ui.Alt, ui.KeyRight, func() { a.focusDirection(focusRight) })
-	c.OnShortcut(ui.Super|ui.Alt, ui.KeyUp, func() { a.focusDirection(focusUp) })
-	c.OnShortcut(ui.Super|ui.Alt, ui.KeyDown, func() { a.focusDirection(focusDown) })
-	c.OnShortcut(ui.Super|ui.Alt, ui.KeyBracketRight, func() { a.cyclePerspective(1) })
-	c.OnShortcut(ui.Super|ui.Alt, ui.KeyBracketLeft, func() { a.cyclePerspective(-1) })
-	c.OnShortcut(newPerspectiveKeys.mods, newPerspectiveKeys.key, func() { a.openPerspectiveForm(0) })
-	c.OnShortcut(ui.Ctrl|ui.Super, ui.KeyBracketRight, func() { a.cycleProject(1) })
-	c.OnShortcut(ui.Ctrl|ui.Super, ui.KeyBracketLeft, func() { a.cycleProject(-1) })
-	c.OnShortcut(shelveProjectKeys.mods, shelveProjectKeys.key, a.shelveCurrentProject)
-	c.OnShortcut(shelfKeys.mods, shelfKeys.key, a.openShelf)
+	onShortcut(c, ui.Super, ui.KeyP, a.searchFiles)
+	onShortcut(c, noteKeys.mods, noteKeys.key, a.noteHere)
+	onShortcut(c, ui.Super, ui.KeyEqual, func() { a.setTextSize(a.textSize() + 1) })
+	onShortcut(c, ui.Super|ui.Shift, ui.KeyEqual, func() { a.setTextSize(a.textSize() + 1) })
+	onShortcut(c, ui.Super, ui.KeyMinus, func() { a.setTextSize(a.textSize() - 1) })
+	onShortcut(c, ui.Super, ui.Key0, func() { a.setTextSize(defaultTextSize) })
+	onShortcut(c, ui.Ctrl, ui.KeyTab, func() { a.cycleTab(1) })
+	onShortcut(c, ui.Ctrl|ui.Shift, ui.KeyTab, func() { a.cycleTab(-1) })
+	onShortcut(c, ui.Super|ui.Shift, ui.KeyBracketRight, func() { a.cycleTab(1) })
+	onShortcut(c, ui.Super|ui.Shift, ui.KeyBracketLeft, func() { a.cycleTab(-1) })
+	onShortcut(c, ui.Super, ui.KeyBracketLeft, a.routeBack)
+	onShortcut(c, ui.Super, ui.KeyBracketRight, a.routeForward)
+	onShortcut(c, ui.Super|ui.Alt, ui.KeyLeft, func() { a.focusDirection(focusLeft) })
+	onShortcut(c, ui.Super|ui.Alt, ui.KeyRight, func() { a.focusDirection(focusRight) })
+	onShortcut(c, ui.Super|ui.Alt, ui.KeyUp, func() { a.focusDirection(focusUp) })
+	onShortcut(c, ui.Super|ui.Alt, ui.KeyDown, func() { a.focusDirection(focusDown) })
+	onShortcut(c, ui.Super|ui.Alt, ui.KeyBracketRight, func() { a.cyclePerspective(1) })
+	onShortcut(c, ui.Super|ui.Alt, ui.KeyBracketLeft, func() { a.cyclePerspective(-1) })
+	onShortcut(c, newPerspectiveKeys.mods, newPerspectiveKeys.key, func() { a.openPerspectiveForm(0) })
+	onShortcut(c, ui.Ctrl|ui.Super, ui.KeyBracketRight, func() { a.cycleProject(1) })
+	onShortcut(c, ui.Ctrl|ui.Super, ui.KeyBracketLeft, func() { a.cycleProject(-1) })
+	onShortcut(c, shelveProjectKeys.mods, shelveProjectKeys.key, a.shelveCurrentProject)
+	onShortcut(c, shelfKeys.mods, shelfKeys.key, a.openShelf)
 	for i, key := range digitKeys {
 		tab := i
 		if i == len(digitKeys)-1 {
 			tab = lastTab
 		}
-		c.OnShortcut(ui.Super, key, func() { a.selectTabAt(tab) })
+		onShortcut(c, ui.Super, key, func() { a.selectTabAt(tab) })
 		perspective, _ := perspectiveKeys(i)
 		project, _ := projectKeys(i)
-		c.OnShortcut(perspective.mods, perspective.key, func() { a.selectPerspectiveAt(i) })
-		c.OnShortcut(project.mods, project.key, func() { a.selectProjectAt(i) })
+		onShortcut(c, perspective.mods, perspective.key, func() { a.selectPerspectiveAt(i) })
+		onShortcut(c, project.mods, project.key, func() { a.selectProjectAt(i) })
 	}
 }
 
@@ -188,3 +217,7 @@ func (a *app) selectProjectAt(index int) {
 		a.selectProject(shown[index].Name)
 	}
 }
+
+// submitKeys shows the keys that save a note or open the peeked tab: ⌘↩,
+// Ctrl+Enter elsewhere.
+func submitKeys() string { return onMac("⌘↩", "Ctrl+Enter") }

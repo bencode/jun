@@ -19,8 +19,8 @@ func TestPerspectiveFormCreatesEmptyAndRenamesLiveTerminal(t *testing.T) {
 	if !tt.Focused("Perspective name") {
 		t.Fatal("new perspective did not focus its name")
 	}
-	tt.Key(ui.Super, ui.KeyT)
-	tt.Key(ui.Super, ui.KeyW)
+	tt.Key(platformMods(ui.Super, ui.KeyT), ui.KeyT)
+	tt.Key(platformMods(ui.Super, ui.KeyW), ui.KeyW)
 	if len(a.bindings) != count {
 		t.Fatal("terminal shortcuts crossed the perspective modal")
 	}
@@ -39,7 +39,7 @@ func TestPerspectiveFormCreatesEmptyAndRenamesLiveTerminal(t *testing.T) {
 	if !a.perspectiveForm.open || a.perspectiveForm.error == "" || a.state.CurrentPerspective() != work {
 		t.Fatal("duplicate name changed perspective")
 	}
-	tt.Key(ui.Super, ui.KeyA)
+	tt.Key(editMod, ui.KeyA)
 	tt.Type("  Investigation  ")
 	tt.Key(0, ui.KeyEnter)
 	p := a.state.CurrentPerspective()
@@ -50,14 +50,14 @@ func TestPerspectiveFormCreatesEmptyAndRenamesLiveTerminal(t *testing.T) {
 	if !tt.Focused(fmt.Sprintf("Region menu %d", p.Columns[0].ID)) {
 		t.Fatal("empty perspective did not focus its region menu")
 	}
-	tt.Key(ui.Super, ui.KeyT)
+	tt.Key(platformMods(ui.Super, ui.KeyT), ui.KeyT)
 	view := p.Columns[0].Views[0]
 	session := a.sessionFor(view.ID)
 	perspectiveMenu(t, tt, "Rename Perspective…")
 	if a.perspectiveForm.name != "Investigation" || !tt.Focused("Perspective name") {
 		t.Fatal("rename did not prefill the current name")
 	}
-	tt.Key(ui.Super, ui.KeyA)
+	tt.Key(editMod, ui.KeyA)
 	tt.Type("设计审阅")
 	tt.Key(0, ui.KeyEnter)
 	if a.state.CurrentPerspective() != p || p.Name != "设计审阅" || a.sessionFor(view.ID) != session ||
@@ -88,7 +88,7 @@ func TestPerspectiveCancelReturnsToCommandTarget(t *testing.T) {
 		t.Fatal("cancel changed layout or failed to restore focus")
 	}
 	perspectiveMenu(t, tt, "Rename Perspective…")
-	tt.Key(ui.Super, ui.KeyA)
+	tt.Key(editMod, ui.KeyA)
 	tt.Type("Discard rename")
 	tt.Key(0, ui.KeyEscape)
 	if a.perspectiveForm.open || a.state.CurrentPerspective().Name != "Work" || !tt.Focused(contentLabel(a, right.Views[0])) {

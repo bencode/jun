@@ -34,7 +34,7 @@ func TestSettingsTabEditsSavesAndAppliesTheFile(t *testing.T) {
 	if !tt.HasText("● Unsaved") {
 		t.Fatalf("an edit shows %v", tt.Texts())
 	}
-	tt.Key(ui.Super, ui.KeyS)
+	tt.Key(platformMods(ui.Super, ui.KeyS), ui.KeyS)
 	tt.Frame()
 	if data, err := os.ReadFile(a.settingsPath); err != nil || string(data) != "font:\n  size: 18\n" || a.textSize() != 18 || buffer.Modified() {
 		t.Fatalf("⌘S saved %q (%v), size %v", data, err, a.textSize())

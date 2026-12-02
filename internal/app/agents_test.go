@@ -95,7 +95,7 @@ func TestAgentCommandClickRevealsTabAcrossProjects(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if err := tt.ClickWith(ui.Super, a.agentLabel(a.sessionFor(view.ID))); err != nil {
+	if err := tt.ClickWith(clickMod, a.agentLabel(a.sessionFor(view.ID))); err != nil {
 		t.Fatal(err)
 	}
 	if a.state.CurrentProject() != jun || a.state.CurrentPerspective() != review || !review.BottomVisible ||
@@ -116,7 +116,7 @@ func TestAgentCommandClickReopensClosedTabInItsProject(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if err := tt.ClickWith(ui.Super, a.agentLabel(hidden)); err != nil {
+	if err := tt.ClickWith(clickMod, a.agentLabel(hidden)); err != nil {
 		t.Fatal(err)
 	}
 	column := a.state.CurrentPerspective().Columns[0]

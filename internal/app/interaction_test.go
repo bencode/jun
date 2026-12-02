@@ -123,7 +123,7 @@ func TestPerspectiveMenuPreservesCommandTarget(t *testing.T) {
 	}
 	tt.CloseMenu()
 	before := len(right.Views)
-	tt.Key(ui.Super, ui.KeyT)
+	tt.Key(platformMods(ui.Super, ui.KeyT), ui.KeyT)
 	if len(right.Views) != before+1 {
 		t.Fatal("shortcut targeted the first column after menu dismissal")
 	}

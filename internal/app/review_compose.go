@@ -204,7 +204,7 @@ func (a *app) noteComposer(c *ui.Context, v *layout.View) {
 				a.closeDraft(d)
 				return
 			}
-			if ui.PrimaryButton(c, a.text("Save", "保存")+" (⌘↩)").Height(24).Clicked() {
+			if ui.PrimaryButton(c, a.text("Save", "保存")+" ("+submitKeys()+")").Height(24).Clicked() {
 				a.saveNote(d)
 			}
 		})
@@ -216,7 +216,7 @@ func (a *app) noteComposer(c *ui.Context, v *layout.View) {
 			input.Focus()
 			d.focus = false
 		}
-		if input.Shortcut(ui.Super, ui.KeyEnter) {
+		if input.Shortcut(platformMods(ui.Super, ui.KeyEnter), ui.KeyEnter) {
 			a.saveNote(d)
 		} else if input.Shortcut(0, ui.KeyEscape) {
 			a.closeDraft(d)

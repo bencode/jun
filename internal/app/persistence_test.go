@@ -96,7 +96,7 @@ func TestLayoutUIChangesAreSaved(t *testing.T) {
 		},
 		"rename perspective": func(t *testing.T, a *app, tt *ui.Tester) {
 			perspectiveMenu(t, tt, "Rename Perspective…")
-			tt.Key(ui.Super, ui.KeyA)
+			tt.Key(editMod, ui.KeyA)
 			tt.Type("Development")
 			tt.Key(0, ui.KeyEnter)
 		},

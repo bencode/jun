@@ -128,7 +128,7 @@ func (a *app) reloadSettingsFile() {
 // settingsShortcut saves the settings with ⌘S while a settings tab shows
 // in the region that has the focus.
 func (a *app) settingsShortcut(c *ui.Context) {
-	c.OnShortcut(ui.Super, ui.KeyS, func() {
+	onShortcut(c, ui.Super, ui.KeyS, func() {
 		if r := a.targetRegion(); r != nil {
 			if v := activeView(r); v != nil && v.Kind == layout.ViewSettings {
 				a.saveSettings()

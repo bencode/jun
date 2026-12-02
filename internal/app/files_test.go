@@ -121,7 +121,7 @@ func TestFilesSearchShowsMatchesAsATree(t *testing.T) {
 	p := a.state.CurrentPerspective()
 	tt := ui.NewTester(a.view, 1200, 700)
 	tt.Frame()
-	tt.Key(ui.Super, ui.KeyP)
+	tt.Key(platformMods(ui.Super, ui.KeyP), ui.KeyP)
 	tt.Frame()
 	if !p.SideVisible || p.Side.Active != p.Side.Views[1].ID {
 		t.Fatal("⌘P did not show Files")
@@ -194,7 +194,7 @@ func TestFilesSearchFindsBranches(t *testing.T) {
 	p := a.state.CurrentPerspective()
 	tt := ui.NewTester(a.view, 1200, 700)
 	tt.Frame()
-	tt.Key(ui.Super, ui.KeyP)
+	tt.Key(platformMods(ui.Super, ui.KeyP), ui.KeyP)
 	tt.Frame()
 	st := a.trees[p.Side.Active]
 	st.search.query = "b:PREVIEW keep"
@@ -329,17 +329,17 @@ func TestTextSizeZoomsEveryFileTab(t *testing.T) {
 		return got
 	}
 
-	tt.Key(ui.Super, ui.KeyEqual)
-	tt.Key(ui.Super|ui.Shift, ui.KeyEqual)
+	tt.Key(platformMods(ui.Super, ui.KeyEqual), ui.KeyEqual)
+	tt.Key(platformMods(ui.Super|ui.Shift, ui.KeyEqual), ui.KeyEqual)
 	if got := sizes(); got != [2]float32{15, 15} {
 		t.Fatalf("⌘+ twice gave sizes %v", got)
 	}
-	tt.Key(ui.Super, ui.Key0)
+	tt.Key(platformMods(ui.Super, ui.Key0), ui.Key0)
 	if got := sizes(); got != [2]float32{13, 13} {
 		t.Fatalf("⌘0 gave sizes %v", got)
 	}
 	a.setTextSize(100)
-	tt.Key(ui.Super, ui.KeyMinus)
+	tt.Key(platformMods(ui.Super, ui.KeyMinus), ui.KeyMinus)
 	if got := sizes(); got != [2]float32{39, 39} {
 		t.Fatalf("⌘− from the largest size gave sizes %v", got)
 	}

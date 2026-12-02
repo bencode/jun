@@ -120,7 +120,7 @@ func (a *app) messageRow(c *ui.Context, m message, now time.Time, chosen bool) (
 		row.Tooltip(a.text("What it links to is gone", "它链接的内容已不在"))
 	}
 	if live && row.Clicked() {
-		a.openMessage(m, row.ClickModifiers()&ui.Super != 0)
+		a.openMessage(m, row.ClickModifiers()&clickMod != 0)
 		return true
 	}
 	return clicked

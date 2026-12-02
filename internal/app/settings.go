@@ -34,7 +34,7 @@ func (a *app) settingsMenu(m *ui.Menu) {
 		a.openShortcuts()
 	}
 	m.Separator()
-	if m.Item(a.text("Open Settings File", "打开设置文件")).Shortcut(ui.Super, ui.KeyComma).Disabled(a.state.CurrentProject() == nil).Chosen() {
+	if m.Item(a.text("Open Settings File", "打开设置文件")).Shortcut(platformMods(ui.Super, ui.KeyComma), ui.KeyComma).Disabled(a.state.CurrentProject() == nil).Chosen() {
 		a.openSettings()
 	}
 }

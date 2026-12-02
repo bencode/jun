@@ -8,6 +8,21 @@ The modifiers form a ladder: ⌘⇧ for tabs, ⌘⌥ for perspectives, ⌃⌘ fo
 
 Symbols: ⌘ Command, ⌥ Option, ⌃ Control, ⇧ Shift.
 
+## On Linux
+
+This page writes the shortcuts of macOS. On Linux the desktop takes the Super key for itself, and Control alone belongs to the programs in the terminals, so Jun's shortcuts move as GNOME Terminal's and Ghostty's do, and Jun shows them so, as `Ctrl+Shift+T`:
+
+| On macOS | On Linux | For example |
+|---|---|---|
+| ⌘ | Ctrl+Shift | ⌘K → Ctrl+Shift+K, ⌘[ → Ctrl+Shift+[ |
+| ⌘ with a tab's digit | Alt | ⌘1 → Alt+1 |
+| ⌘ with =, −, 0, `,`, S and Return | Ctrl | ⌘= → Ctrl+=, ⌘↩ → Ctrl+Enter |
+| ⌘⇧ | Ctrl+Alt+Shift | ⌘⇧D → Ctrl+Alt+Shift+D |
+| ⌘⌥ | Ctrl+Alt | ⌘⌥→ → Ctrl+Alt+→ |
+| ⌃⌘ | Alt+Shift | ⌃⌘] → Alt+Shift+] |
+
+⌃Tab and ⌃⇧Tab stay. A ⌘-click is a Ctrl-click. The terminal copies, pastes and selects all with Ctrl+Shift+C, Ctrl+Shift+V and Ctrl+Shift+A, and scrolls with Shift+PageUp, Shift+PageDown, Shift+Home and Shift+End; F11 is full screen.
+
 ## Tabs
 
 Tab shortcuts act on the active region: the side bar, column, bottom region or Global that holds keyboard focus. In Global they move between the views shown. The side bar’s tabs and Global’s views are fixed: there ⌘W does nothing, and ⌘T opens the terminal in the column or bottom region focused last, else the first column.
