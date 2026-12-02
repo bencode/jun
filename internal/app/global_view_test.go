@@ -251,7 +251,7 @@ func TestPeekNeedsNoAgentsView(t *testing.T) {
 	a.toggleGlobalView(a.globalOf(layout.ViewAgents).ID)
 	tt.Frame()
 	tt.Frame()
-	tt.Key(ui.Super, ui.KeyJ)
+	tt.Key(platformMods(ui.Super, ui.KeyJ), ui.KeyJ)
 	tt.Frame()
 	if a.peek.id == 0 {
 		t.Fatal("⌘J peeked nothing with Agents hidden")

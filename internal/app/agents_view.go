@@ -209,7 +209,7 @@ func (a *app) compactHeading(c *ui.Context, s *terminal.Session, info agentInfo,
 // agentClick peeks the agent, or closes the drawer peeking it; with ⌘
 // held, it shows its tab.
 func (a *app) agentClick(e ui.Element, id terminal.ID) func() {
-	return func() { a.clickAgent(id, e.ClickModifiers()&ui.Super != 0) }
+	return func() { a.clickAgent(id, e.ClickModifiers()&clickMod != 0) }
 }
 
 // clickAgent peeks the agent, or closes its peek; with reveal, it shows the

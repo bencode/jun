@@ -298,23 +298,23 @@ func TestJumpOpensTheFileOnceTheComparisonShowsNoChanges(t *testing.T) {
 func TestTheKeysWriteANoteAndADraftStaysWithItsView(t *testing.T) {
 	a, tt, dir := reviewRepo(t)
 	v := openTestFile(t, a, tt, "main.go")
-	tt.Key(noteKeys.mods, noteKeys.key)
+	tt.Key(platformMods(noteKeys.mods, noteKeys.key), noteKeys.key)
 	tt.Frame()
 	tt.Frame()
 	tt.Type("clearer")
 	tt.Frame()
-	tt.Key(ui.Super, ui.KeyEnter)
+	tt.Key(platformMods(ui.Super, ui.KeyEnter), ui.KeyEnter)
 	tt.Frame()
 	if a.drafts[v.ID] != nil || a.reviewLists[dir].items[0].Notes[0].Text != "clearer" {
 		t.Fatalf("⌘↩: %+v", a.drafts[v.ID])
 	}
 
-	tt.Key(noteKeys.mods, noteKeys.key)
+	tt.Key(platformMods(noteKeys.mods, noteKeys.key), noteKeys.key)
 	tt.Frame()
 	tt.Frame()
 	tt.Type("half")
 	tt.Frame()
-	tt.Key(noteKeys.mods, noteKeys.key)
+	tt.Key(platformMods(noteKeys.mods, noteKeys.key), noteKeys.key)
 	tt.Frame()
 	if d := a.drafts[v.ID]; d == nil || d.text != "half" {
 		t.Fatalf("a second start took the draft: %+v", d)
@@ -338,7 +338,7 @@ func TestTheKeysWriteANoteAndADraftStaysWithItsView(t *testing.T) {
 	a.state.SelectView(a.tabsTarget().ID, v.ID)
 	tt.Frame()
 	tt.Frame()
-	tt.Key(noteKeys.mods, noteKeys.key)
+	tt.Key(platformMods(noteKeys.mods, noteKeys.key), noteKeys.key)
 	tt.Frame()
 	tt.Frame()
 	tt.Key(0, ui.KeyEscape)
@@ -356,7 +356,7 @@ func TestMarkdownTakesNotesInItsSource(t *testing.T) {
 		t.Fatalf("notes.md shows as %T", st.renders[st.shown])
 	}
 	tt.Frame()
-	tt.Key(noteKeys.mods, noteKeys.key)
+	tt.Key(platformMods(noteKeys.mods, noteKeys.key), noteKeys.key)
 	tt.Frame()
 	if _, found := tt.Find("Add Note"); found || a.drafts[v.ID] != nil {
 		t.Fatalf("Reading takes a note: %v", a.drafts[v.ID])

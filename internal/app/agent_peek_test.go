@@ -44,7 +44,7 @@ func TestPeekKeepsTheTerminalsGrid(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	tt.Key(ui.Super, ui.KeyJ)
+	tt.Key(platformMods(ui.Super, ui.KeyJ), ui.KeyJ)
 	tt.Frame()
 	tt.Frame()
 	if a.peek.id != s.ID || !tt.Focused(peekLabel(s.ID)) {
@@ -53,7 +53,7 @@ func TestPeekKeepsTheTerminalsGrid(t *testing.T) {
 	if c, r := s.Terminal.Size(); c != cols || r != rows {
 		t.Fatalf("peek resized the agent from %dx%d to %dx%d", cols, rows, c, r)
 	}
-	tt.Key(ui.Super, ui.KeyEnter)
+	tt.Key(platformMods(ui.Super, ui.KeyEnter), ui.KeyEnter)
 	tt.Frame()
 	tt.Frame()
 	if a.peek.id != 0 || a.state.CurrentProject() != jun || !tt.Focused(fmt.Sprintf("Terminal content %d", s.ID)) {
@@ -72,14 +72,14 @@ func TestPeekNextGoesThroughWaitingAgents(t *testing.T) {
 	onlyWaiting(a, first, second)
 	tt.Frame()
 	for _, want := range []*terminal.Session{first, second} {
-		tt.Key(ui.Super, ui.KeyJ)
+		tt.Key(platformMods(ui.Super, ui.KeyJ), ui.KeyJ)
 		tt.Frame()
 		if a.peek.id != want.ID {
 			t.Fatalf("⌘J peeked %d, want %d", a.peek.id, want.ID)
 		}
 	}
 	a.agents[first.ID] = agentInfo{agent.Claude, agent.Working}
-	tt.Key(ui.Super, ui.KeyJ)
+	tt.Key(platformMods(ui.Super, ui.KeyJ), ui.KeyJ)
 	tt.Frame()
 	if a.peek.id != 0 {
 		t.Fatalf("⌘J with no other agent waiting left %d peeked", a.peek.id)
@@ -97,18 +97,18 @@ func TestPeekLeavesEscapeToTheAgentAndCommandWClosesIt(t *testing.T) {
 	region := a.targetRegion()
 	views := len(region.Views)
 	tt.Frame()
-	tt.Key(ui.Super, ui.KeyJ)
+	tt.Key(platformMods(ui.Super, ui.KeyJ), ui.KeyJ)
 	tt.Frame()
 	tt.Frame()
-	if !tt.HasText("Esc → agent") || !tt.HasText("Close ⌘J") {
+	if !tt.HasText("Esc → agent") || !tt.HasText("Close "+peekKeys.String()) {
 		t.Fatal("the drawer does not say where Escape goes, or that ⌘J closes it on the last waiting agent")
 	}
 	tt.Key(0, ui.KeyEscape)
 	tt.Frame()
-	if a.peek.id != hidden.ID || !tt.Focused(peekLabel(hidden.ID)) || !tt.HasText("Esc went to the agent · ⌘W closes") {
+	if a.peek.id != hidden.ID || !tt.Focused(peekLabel(hidden.ID)) || !tt.HasText("Esc went to the agent · "+closeTabKeys.String()+" closes") {
 		t.Fatal("Escape closed the peek, took the focus from its terminal, or showed no way out")
 	}
-	tt.Key(ui.Super, ui.KeyW)
+	tt.Key(platformMods(ui.Super, ui.KeyW), ui.KeyW)
 	tt.Frame()
 	tt.Frame()
 	if a.peek.id != 0 || len(region.Views) != views || !tt.Focused(fmt.Sprintf("Terminal content %d", s.ID)) {

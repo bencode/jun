@@ -26,8 +26,10 @@ func (a *app) shortcutsDialog(c *ui.Context) {
 		ui.Column(c).Width(560).Gap(10).Children(func() {
 			ui.Text(c, a.text("Keyboard Shortcuts", "键盘快捷键")).FontSize(theme.Title).Bold()
 			ui.TextInput(c, &s.query).Label(a.text("Search shortcuts", "搜索快捷键")).
-				Placeholder(a.text("Search actions or keys, such as close or cmd+w", "搜索动作或按键，如 关闭 或 cmd+w")).AutoFocus().FillWidth()
-			ui.Text(c, "⌘ Command   ⌥ Option   ⌃ Control   ⇧ Shift").FontSize(theme.Caption).TextColor(a.theme.TextMuted)
+				Placeholder(a.text("Search actions or keys, such as close or ", "搜索动作或按键，如 关闭 或 ") + onMac("cmd+w", strings.ToLower(closeTabKeys.String()))).AutoFocus().FillWidth()
+			if symbolKeys {
+				ui.Text(c, "⌘ Command   ⌥ Option   ⌃ Control   ⇧ Shift").FontSize(theme.Caption).TextColor(a.theme.TextMuted)
+			}
 			groups := matchShortcuts(shortcutGroups(), s.query)
 			if len(groups) == 0 {
 				ui.Text(c, a.text("No shortcuts match", "没有匹配的快捷键")).TextColor(a.theme.TextMuted).Padding(12, 0)

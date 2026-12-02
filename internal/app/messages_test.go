@@ -237,7 +237,7 @@ func TestAMessageTakesTheUserToItsTerminal(t *testing.T) {
 	}
 
 	tt.Frame()
-	if err := tt.ClickWith(ui.Super, "It waits"); err != nil {
+	if err := tt.ClickWith(clickMod, "It waits"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -249,7 +249,7 @@ func TestAMessageTakesTheUserToItsTerminal(t *testing.T) {
 	a.focusRegion(a.state.Global.ID)
 	tt.Frame()
 	tabs := len(a.state.CurrentPerspective().Columns[0].Views)
-	tt.Key(ui.Super, ui.KeyW)
+	tt.Key(platformMods(ui.Super, ui.KeyW), ui.KeyW)
 	tt.Frame()
 	if len(a.state.CurrentPerspective().Columns[0].Views) != tabs {
 		t.Fatal("⌘W closed a tab of the column")
@@ -372,7 +372,7 @@ func TestKeysGoThroughMessages(t *testing.T) {
 	tt.Frame()
 	a.focusRegion(a.state.Global.ID)
 	tt.Frame()
-	tt.Key(ui.Super, ui.Key3)
+	tt.Key(platformMods(ui.Super, ui.Key3), ui.Key3)
 	tt.Frame()
 	if !tt.Focused("Messages") {
 		t.Fatal("⌘3 did not reach Messages")
@@ -546,7 +546,7 @@ func TestAReplyBringsItsMessageUp(t *testing.T) {
 	tt.Frame()
 	a.focusRegion(a.state.Global.ID)
 	tt.Frame()
-	tt.Key(ui.Super, ui.Key3)
+	tt.Key(platformMods(ui.Super, ui.Key3), ui.Key3)
 	tt.Frame()
 	tt.Key(0, ui.KeyTab)
 	tt.Frame()
