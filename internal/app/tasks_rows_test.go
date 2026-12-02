@@ -26,7 +26,7 @@ func rowsText(rows []taskRow) []string {
 
 func TestTaskRows(t *testing.T) {
 	now := time.Date(2026, 11, 24, 15, 0, 0, 0, time.Local)
-	today, lastMonth := now.Add(-time.Hour), now.AddDate(0, -1, 0)
+	today, lastMonth, earlier := now.Add(-time.Hour), now.AddDate(0, -1, 0), now.Add(-2*time.Hour)
 	b := goals.Book{
 		Goals: []goals.Goal{
 			{ID: 1, Title: "Month", State: goals.GoalOpen},
@@ -34,30 +34,36 @@ func TestTaskRows(t *testing.T) {
 			{ID: 2, Parent: 1, Title: "Week", State: goals.GoalOpen},
 		},
 		Tasks: []goals.Task{
-			{ID: 1, Goal: 1, State: goals.TaskDoing},
+			{ID: 1, Goal: 1, State: goals.TaskDoing, Started: &today},
 			{ID: 2, Goal: 2, State: goals.TaskTodo},
 			{ID: 3, Goal: 2, State: goals.TaskDone, Ended: &today},
-			{ID: 4, Goal: 2, State: goals.TaskDropped, Ended: &lastMonth},
+			{ID: 4, Goal: 2, State: goals.TaskDropped, Ended: &today},
 			{ID: 5, Goal: 3, State: goals.TaskDone, Ended: &lastMonth},
+			{ID: 6, Goal: 2, State: goals.TaskDoing, Started: &earlier},
+			{ID: 7, Goal: 2, State: goals.TaskDoing, Started: &today, Priority: goals.P0},
 		},
 	}
+	// Now is the tasks at work only, P0 first, then the longest at work:
+	// those ended today stay under their goals.
+	current := []string{"task 0 G2 T7 now", "task 0 G2 T6 now", "task 0 G1 T1 now"}
+	if got := rowsText(taskRows(b, tabNow, taskFolds{})); !slices.Equal(got, current) {
+		t.Fatalf("now:\n%q\nwant\n%q", got, current)
+	}
 	folded := []string{
-		"heading 0 G-1 T0",
-		"task 0 G1 T1 now",
-		"task 0 G2 T3 now",
-		"heading 0 G-2 T0",
 		"goal 0 G1 T0",
 		"task 1 G1 T1",
 		"goal 1 G2 T0",
 		"task 2 G2 T2",
+		"task 2 G2 T6",
+		"task 2 G2 T7",
 		"ended 2 G2 T0 ×2",
 		"ended-goals 0 G0 T0 ×1",
 	}
-	if got := rowsText(taskRows(b, now, taskFolds{})); !slices.Equal(got, folded) {
+	if got := rowsText(taskRows(b, tabGoals, taskFolds{})); !slices.Equal(got, folded) {
 		t.Fatalf("folded:\n%q\nwant\n%q", got, folded)
 	}
-	open := slices.Concat(folded[:9], []string{"task 2 G2 T3", "task 2 G2 T4"}, folded[9:], []string{"goal 0 G3 T0", "task 1 G3 T5"})
-	if got := rowsText(taskRows(b, now, taskFolds{Ended: map[int]bool{2: true}, EndedGoals: true})); !slices.Equal(got, open) {
+	open := slices.Concat(folded[:7], []string{"task 2 G2 T3", "task 2 G2 T4"}, folded[7:], []string{"goal 0 G3 T0", "task 1 G3 T5"})
+	if got := rowsText(taskRows(b, tabGoals, taskFolds{Ended: map[int]bool{2: true}, EndedGoals: true})); !slices.Equal(got, open) {
 		t.Fatalf("open:\n%q\nwant\n%q", got, open)
 	}
 }

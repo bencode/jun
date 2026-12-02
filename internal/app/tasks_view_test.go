@@ -28,6 +28,14 @@ func TestAClickChoosesATaskAndReturnOpensIt(t *testing.T) {
 	a, tt, notes := tasksApp(t)
 	a.toggleGlobalView(a.globalOf(layout.ViewTasks).ID)
 	tt.Frame()
+	if !tt.HasText("No task is at work.") {
+		t.Fatalf("Now shows %v", tt.Texts())
+	}
+	click(t, tt, "Goals 1")
+	tt.Frame()
+	if a.state.TasksTab != string(tabGoals) {
+		t.Fatalf("tab %q after clicking Goals", a.state.TasksTab)
+	}
 	click(t, tt, "Write the notes")
 	tt.Frame()
 	if a.selectedTask != 1 || len(fileTabs(a, notes)) != 0 {
@@ -47,7 +55,7 @@ func TestAMessagesTaskShowsInTasks(t *testing.T) {
 	tt.Frame()
 	click(t, tt, "T1 Write the notes")
 	tt.Frame()
-	if !a.globalOf(layout.ViewTasks).Show || a.selectedTask != 1 || len(fileTabs(a, notes)) != 0 {
+	if !a.globalOf(layout.ViewTasks).Show || a.state.TasksTab != string(tabGoals) || a.selectedTask != 1 || len(fileTabs(a, notes)) != 0 {
 		t.Fatalf("Tasks shown %v, chose T%d, file tabs %v", a.globalOf(layout.ViewTasks).Show, a.selectedTask, fileTabs(a, notes))
 	}
 }
