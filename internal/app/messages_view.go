@@ -3,6 +3,7 @@ package app
 import (
 	"cmp"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/bencode/jun/internal/terminal"
@@ -46,22 +47,21 @@ func (a *app) messagesView(c *ui.Context) {
 func (a *app) messageList(c *ui.Context) {
 	rows := a.messageRows()
 	at := func(row int) message { return rows[row] }
+	selected := slices.IndexFunc(rows, func(m message) bool { return m.ID == a.messageSelected })
 	st := &a.messagesList
-	if st.Selected == nil {
-		a.messageSelected = -1
-		st.Selected = &a.messageSelected
-	}
+	st.Selected = &selected
+	st.Choose(selected)
 	st.Key = func(row int) any { return at(row).ID }
 	first, _ := st.Visible()
 	st.KeepOffset = first == 0 // the latest shows as it comes; scrolled away, the rows stay
 	st.Label = func(row int) string { return at(row).name() }
 	now := time.Now()
 	clicked, deleted := false, uint64(0)
-	list := ui.List(c, st, len(a.messages), func(row int) {
+	list := ui.List(c, st, len(rows), func(row int) {
 		m := at(row)
-		click, remove := a.messageRow(c, m, now, row == a.messageSelected)
+		click, remove := a.messageRow(c, m, now, row == selected)
 		if click {
-			a.messageSelected, clicked = row, true
+			selected, clicked = row, true
 		}
 		if remove {
 			deleted = m.ID
@@ -71,16 +71,19 @@ func (a *app) messageList(c *ui.Context) {
 		list.Focus()
 		c.Invalidate()
 	}
+	a.messageSelected = 0
+	if selected >= 0 && selected < len(rows) {
+		a.messageSelected = at(selected).ID
+	}
 	if deleted != 0 {
 		a.deleteMessage(deleted)
 		c.Invalidate()
 		return
 	}
-	chosen := a.messageSelected
-	if chosen < 0 || chosen >= len(a.messages) {
+	if a.messageSelected == 0 {
 		return
 	}
-	m := at(chosen)
+	m := at(selected)
 	if list.Submitted() && a.messageLive(m) {
 		a.openMessage(m, false)
 		c.Invalidate()

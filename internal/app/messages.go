@@ -132,11 +132,19 @@ func (a *app) deleteMessage(id uint64) bool {
 	if i < 0 {
 		return false
 	}
-	row := slices.IndexFunc(a.messageRows(), func(m message) bool { return m.ID == id })
-	a.messages = slices.Delete(a.messages, i, i+1)
-	if row == a.messageSelected {
-		a.messagesList.Choose(min(row, len(a.messages)-1))
+	if id == a.messageSelected {
+		a.messageSelected = 0
+		if len(a.messages) > 1 {
+			rows := a.messageRows()
+			row := slices.IndexFunc(rows, func(m message) bool { return m.ID == id })
+			if row+1 < len(rows) {
+				a.messageSelected = rows[row+1].ID
+			} else {
+				a.messageSelected = rows[row-1].ID
+			}
+		}
 	}
+	a.messages = slices.Delete(a.messages, i, i+1)
 	return true
 }
 
