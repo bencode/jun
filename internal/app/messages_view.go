@@ -19,7 +19,8 @@ const (
 	messageGap     float32 = 6
 )
 
-// messagesView lists what agents told the user, the latest first.
+// messagesView lists what agents told the user: what waits on them first,
+// then the latest active.
 func (a *app) messagesView(c *ui.Context) {
 	c.After(time.Minute) // for the ages to follow
 	area := ui.Column(c.Key("messages")).Fill()
@@ -43,7 +44,8 @@ func (a *app) messagesView(c *ui.Context) {
 // ↩, →, ← and ⌫ always act on the row chosen, which a click chooses too.
 // A message goes once the list is built, whose rows it would move.
 func (a *app) messageList(c *ui.Context) {
-	at := func(row int) message { return a.messages[len(a.messages)-1-row] }
+	rows := a.messageRows()
+	at := func(row int) message { return rows[row] }
 	st := &a.messagesList
 	if st.Selected == nil {
 		a.messageSelected = -1

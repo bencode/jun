@@ -750,3 +750,124 @@ func TestRepliesFold(t *testing.T) {
 		t.Fatalf("opened: %v", tt.Texts())
 	}
 }
+
+// Messages lists what waits on the user first, a question before a
+// warning, then the latest active; the tool lists them by time alone.
+func TestMessagesForTheUserComeFirst(t *testing.T) {
+	a, tt, sessions := agentsApp(t)
+	a.state.GlobalVisible = true
+	kinds := []struct {
+		text string
+		kind tool.MessageKind
+	}{{"Old ask", tool.MessageAsk}, {"Warning", tool.MessageWarn}, {"News", tool.MessageInfo}, {"New ask", tool.MessageAsk}, {"Done", tool.MessageDone}}
+	ids := map[string]uint64{}
+	for _, k := range kinds {
+		ids[k.text] = post(t, a, sessions[0], tool.Request{Text: k.text, Kind: k.kind}).Created
+	}
+	rows := func() []string {
+		var texts []string
+		for _, m := range a.messageRows() {
+			texts = append(texts, m.Text)
+		}
+		return texts
+	}
+	if got := rows(); !slices.Equal(got, []string{"New ask", "Old ask", "Warning", "Done", "News"}) {
+		t.Fatalf("rows %v", got)
+	}
+	reply(t, a, sessions[1], ids["Old ask"], "Still waiting")
+	reply(t, a, sessions[1], ids["News"], "More news")
+	if got := rows(); !slices.Equal(got, []string{"Old ask", "New ask", "Warning", "News", "Done"}) {
+		t.Fatalf("after replies, rows %v", got)
+	}
+	if got := messageTexts(a); !slices.Equal(got, []string{"News", "Old ask", "Done", "New ask", "Warning"}) {
+		t.Fatalf("the tool lists %v", got)
+	}
+	// Deleting the row chosen chooses the row below it as Messages lists them.
+	tt.Frame()
+	a.focusRegion(a.state.Global.ID)
+	tt.Frame()
+	tt.Key(ui.Super, ui.Key3)
+	tt.Frame()
+	tt.Key(0, ui.KeyTab)
+	tt.Frame()
+	tt.Key(0, ui.KeyDown)
+	tt.Frame()
+	tt.Key(0, ui.KeyDown)
+	tt.Frame()
+	tt.Key(0, ui.KeyBackspace)
+	tt.Frame()
+	if got := rows(); !slices.Equal(got, []string{"Old ask", "Warning", "News", "Done"}) || a.messageSelected != 1 {
+		t.Fatalf("rows %v, row %d chosen", got, a.messageSelected)
+	}
+}
+
+// The title of Messages counts what waits on the user, while anything
+// does.
+func TestTheTitleOfMessagesCountsWhatWaits(t *testing.T) {
+	a, tt, sessions := agentsApp(t)
+	a.state.GlobalVisible = true
+	say(t, a, sessions[0], "News")
+	tt.Frame()
+	if !tt.HasText("Messages") || tt.HasText("Messages, 1 for you") {
+		t.Fatalf("a count with nothing waiting: %v", tt.Texts())
+	}
+	asked := post(t, a, sessions[0], tool.Request{Text: "Merge it?", Kind: tool.MessageAsk}).Created
+	post(t, a, sessions[0], tool.Request{Text: "The build broke", Kind: tool.MessageWarn})
+	tt.Frame()
+	if !tt.HasText("Messages, 2 for you") || !tt.HasText("2") {
+		t.Fatalf("no count of 2 in %v", tt.Texts())
+	}
+	if resp := update(t, a, sessions[0], tool.Request{Message: asked, Kind: tool.MessageDone}); resp.Error != "" {
+		t.Fatal(resp.Error)
+	}
+	tt.Frame()
+	if !tt.HasText("Messages, 1 for you") || tt.HasText("Messages, 2 for you") {
+		t.Fatalf("the count did not follow: %v", tt.Texts())
+	}
+}
+
+// A task that ends settles the messages about it that wait on the user,
+// once, and leaves the rest.
+func TestATaskEndingSettlesItsAsks(t *testing.T) {
+	a, _, sessions := agentsApp(t)
+	from := shellOf(t, sessions[0])
+	goal, err := a.toolAddGoal(tool.Request{Item: &tool.Item{Title: ptr("Ship"), Outcome: ptr("Shipped")}}, from)
+	if err != nil {
+		t.Fatal(err)
+	}
+	add := func(title string) int {
+		id, err := a.toolAddTask(tool.Request{Item: &tool.Item{Goal: &goal, Title: ptr(title)}}, from)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	task, other := add("Merge"), add("Release")
+	ask := post(t, a, sessions[0], tool.Request{Text: "Merge it?", Kind: tool.MessageAsk, Task: task}).Created
+	warn := post(t, a, sessions[0], tool.Request{Text: "Tests flaky", Kind: tool.MessageWarn, Task: task}).Created
+	info := post(t, a, sessions[0], tool.Request{Text: "Started", Task: task}).Created
+	elsewhere := post(t, a, sessions[0], tool.Request{Text: "Release when?", Kind: tool.MessageAsk, Task: other}).Created
+	kind := func(id uint64) tool.MessageKind {
+		return a.messages[slices.IndexFunc(a.messages, func(m message) bool { return m.ID == id })].Kind
+	}
+	set := func(item tool.Item) {
+		item.ID = task
+		if err := a.toolUpdateTask(tool.Request{Item: &item}, from); err != nil {
+			t.Fatal(err)
+		}
+	}
+	set(tool.Item{State: ptr("doing")})
+	if kind(ask) != tool.MessageAsk {
+		t.Fatal("a task at work settled its ask")
+	}
+	set(tool.Item{State: ptr("done")})
+	if kind(ask) != tool.MessageDone || kind(warn) != tool.MessageDone || kind(info) != tool.MessageInfo || kind(elsewhere) != tool.MessageAsk {
+		t.Fatalf("kinds %s %s %s %s", kind(ask), kind(warn), kind(info), kind(elsewhere))
+	}
+	// Asked again about the ended task, the user is asked until it ends anew.
+	again := post(t, a, sessions[0], tool.Request{Text: "Tag it?", Kind: tool.MessageAsk, Task: task}).Created
+	set(tool.Item{Title: ptr("Merge the branch")})
+	if kind(again) != tool.MessageAsk || a.openAsks(task) != 1 {
+		t.Fatal("a task ended before settled a later ask")
+	}
+}

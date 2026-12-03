@@ -230,8 +230,9 @@ Opening another terminal gives it the focus, so you are then with that terminal:
 "$JUN_BIN" tool message update 12 --kind done
 ```
 
-- **`ask` means the user has something to do**, so `ask` becoming `done` tells them it is handled. Jun does not do this itself: whoever watches the agent decides.
-- **A reply** has its own time, and moves the message to the top. A new kind alone leaves the message where it is.
+- **`ask` means the user has something to do, and `warn` something to look at**, so either becoming `done` tells them it is handled: make it `done` once they have answered. Until then Messages lists it above the rest and counts it in its title.
+- **A task ending**, `done` or `dropped`, makes the asks and warnings about it (`--task`) `done`, with no reply. They stay `done` if the task opens again.
+- **A reply** has its own time, and moves the message to the top of its kind. A new kind alone leaves the message where it is among its kind.
 - **The text**: as for `message`. A message keeps its last 50 replies.
 - **Who may update**: any terminal of Jun, whoever sent the message. Outside Jun's terminals it is refused.
 - **A message that does not exist** is status 1, as is one Jun no longer keeps.

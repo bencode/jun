@@ -174,9 +174,12 @@ Sending:
   jun tool message update <id> [--kind <kind>] [--task <id>] [<text>]
   jun tool message update <id> [--kind <kind>] [--task <id>] -
       Changes the message's kind or task, adds the text as a reply below
-      it, or any of them: ask becoming done tells the user it is handled. A reply moves
-      the message to the top; a message keeps its last 50. Any terminal
-      may, whoever sent it. No such message is status 1. Prints nothing.
+      it, or any of them: ask or warn becoming done tells the user it is
+      handled, so make it done once they have answered. A task becoming
+      done or dropped makes its asks and warnings done. A reply moves the
+      message to the top of its kind; a message keeps its last 50. Any
+      terminal may, whoever sent it. No such message is status 1. Prints
+      nothing.
   jun tool message delete <id>
       Takes the message out, for one sent by mistake. A matter handled
       is no mistake: make its message done, for the user to read. Its
