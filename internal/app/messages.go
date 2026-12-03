@@ -125,14 +125,14 @@ func (a *app) toolDeleteMessage(req tool.Request, callers []int) error {
 }
 
 // deleteMessage takes the message out, and reports whether there was one.
-// Its number stays used. Its row chosen, the choice goes to the next older
-// row, or the newer one past the last; the list follows any other.
+// Its number stays used. Its row chosen, the choice goes to the row below,
+// or the one above past the last; the list follows any other.
 func (a *app) deleteMessage(id uint64) bool {
 	i := slices.IndexFunc(a.messages, func(m message) bool { return m.ID == id })
 	if i < 0 {
 		return false
 	}
-	row := len(a.messages) - 1 - i
+	row := slices.IndexFunc(a.messageRows(), func(m message) bool { return m.ID == id })
 	a.messages = slices.Delete(a.messages, i, i+1)
 	if row == a.messageSelected {
 		a.messagesList.Choose(min(row, len(a.messages)-1))
@@ -173,7 +173,53 @@ func (a *app) setMessageWhole(id uint64, whole bool) {
 	}
 	a.messages[i].Whole = whole
 	if !whole {
-		a.messagesList.ScrollIntoView(len(a.messages) - 1 - i)
+		a.messagesList.ScrollIntoView(slices.IndexFunc(a.messageRows(), func(m message) bool { return m.ID == id }))
+	}
+}
+
+// forYou tells whether the message waits on the user: a question, or a
+// warning.
+func forYou(m message) bool { return m.Kind == tool.MessageAsk || m.Kind == tool.MessageWarn }
+
+// messageUrgency is how soon the user should see a message of the kind: a
+// question, then a warning, then the rest.
+var messageUrgency = map[tool.MessageKind]int{tool.MessageAsk: 0, tool.MessageWarn: 1}
+
+// messageRows is the messages as Messages lists them: those for the user
+// first, a question before a warning; then the latest active first, as a
+// reply moves its message to the end of a.messages.
+func (a *app) messageRows() []message {
+	rows := slices.Clone(a.messages)
+	slices.Reverse(rows)
+	urgency := func(m message) int {
+		if u, ok := messageUrgency[m.Kind]; ok {
+			return u
+		}
+		return len(messageUrgency)
+	}
+	slices.SortStableFunc(rows, func(x, y message) int { return urgency(x) - urgency(y) })
+	return rows
+}
+
+// forYouCount counts the messages that wait on the user.
+func (a *app) forYouCount() int {
+	n := 0
+	for _, m := range a.messages {
+		if forYou(m) {
+			n++
+		}
+	}
+	return n
+}
+
+// closeTaskMessages makes the messages about the task that wait on the user
+// done, once it ends: what they asked is settled. They keep their place
+// among the done, with no reply to move them.
+func (a *app) closeTaskMessages(task int) {
+	for i, m := range a.messages {
+		if m.Task == task && forYou(m) {
+			a.messages[i].Kind = tool.MessageDone
+		}
 	}
 }
 

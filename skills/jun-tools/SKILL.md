@@ -175,7 +175,7 @@ Give `--link` whenever the message is about something: without it, the message i
 printf '%s\n' "$long_message" | "$JUN_BIN" tool message --link "file:report.md" -
 ```
 
-**Follow a message up.** `message` prints the id; the user sees `12` as `M12`, and may call it that. A message is one matter: `ask` means the user has something to do, so when they have done it, make it `done`. Add what happens next as replies, rather than new messages. A reply moves the message to the top. Any terminal may update any message. Delete only one sent by mistake, such as a wrong link or a loop that repeated itself; a matter handled stays, as `done`, for the user to read. A deleted message's number is not given again.
+**Follow a message up.** `message` prints the id; the user sees `12` as `M12`, and may call it that. A message is one matter: `ask` means the user has something to do, and `warn` something to look at, so when they have done it, make it `done`: Messages lists both above the rest and counts them in its title until then. A task becoming `done` or `dropped` makes the asks and warnings about it `done` for you. Add what happens next as replies, rather than new messages. A reply moves the message to the top of its kind. Any terminal may update any message. Delete only one sent by mistake, such as a wrong link or a loop that repeated itself; a matter handled stays, as `done`, for the user to read. A deleted message's number is not given again.
 
 ```sh
 "$JUN_BIN" tool message update 12 --kind done 'You agreed; it goes on.'

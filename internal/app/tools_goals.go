@@ -158,6 +158,7 @@ func (a *app) toolUpdateTask(req tool.Request, callers []int) error {
 	}
 	c := goals.TaskChange{Title: it.Title, Outcome: it.Outcome, Text: it.Text, Link: fields.Link, Project: fields.Project,
 		Owner: fields.Owner, Goal: it.Goal, State: state[goals.TaskState](it.State), Priority: priority(it.Priority), Rank: it.Rank}
+	before, _ := a.goals.Task(it.ID)
 	next, err := goals.UpdateTask(a.goals, it.ID, c, toolNow())
 	if err != nil {
 		return err
@@ -165,7 +166,13 @@ func (a *app) toolUpdateTask(req tool.Request, callers []int) error {
 	if next, err = a.touchTask(next, it.ID, req, callers, caller); err != nil {
 		return err
 	}
-	return a.setGoals(next)
+	if err := a.setGoals(next); err != nil {
+		return err
+	}
+	if after, _ := a.goals.Task(it.ID); !taskEnded(before) && taskEnded(after) {
+		a.closeTaskMessages(it.ID)
+	}
+	return nil
 }
 
 func (a *app) toolDeleteTask(req tool.Request, callers []int) error {

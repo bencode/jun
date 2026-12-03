@@ -1,9 +1,12 @@
 package app
 
 import (
+	"fmt"
 	"slices"
+	"strconv"
 
 	"github.com/bencode/jun/internal/layout"
+	"github.com/bencode/jun/internal/theme"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -95,7 +98,7 @@ func (a *app) globalHeader(c *ui.Context, v *layout.View, first bool, current fu
 	ui.Box(c).Height(40).FillWidth().Shrink(0).Background(a.theme.Surface).Children(func() {
 		ui.Box(c).Absolute().Left(0).Right(0).Bottom(0).Height(1).Background(a.theme.Border)
 		ui.Row(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).AlignItems(ui.Center).Gap(2).Children(func() {
-			title := ui.ButtonBase(c).Grow(1).MinWidth(0).FillHeight().AlignItems(ui.Center).Padding(0, 10).Label(a.title(v))
+			title := ui.ButtonBase(c).Grow(1).MinWidth(0).FillHeight().AlignItems(ui.Center).Gap(6).Padding(0, 10).Label(a.titleLabel(v))
 			title.OnClick(func() { a.selectTab(r, v.ID) })
 			if a.pendingFocus == r.ID && active && current() {
 				title.Focus()
@@ -106,6 +109,7 @@ func (a *app) globalHeader(c *ui.Context, v *layout.View, first bool, current fu
 				if !active {
 					text.TextColor(a.theme.TextMuted)
 				}
+				a.titleBadge(c, v)
 			})
 			focused = title.FocusWithin()
 			if first {
@@ -118,4 +122,25 @@ func (a *app) globalHeader(c *ui.Context, v *layout.View, first bool, current fu
 		}
 	})
 	return focused
+}
+
+// titleBadge counts, after the title of Messages, the messages that wait on
+// the user, when any do.
+func (a *app) titleBadge(c *ui.Context, v *layout.View) {
+	n := a.forYouCount()
+	if v.Kind != layout.ViewMessages || n == 0 {
+		return
+	}
+	ui.Box(c).Shrink(0).Padding(0, 6).Radius(8).Background(a.theme.Accent).Children(func() {
+		ui.Text(c, strconv.Itoa(n)).FontSize(theme.Caption).Bold().TextColor(a.theme.AccentText)
+	})
+}
+
+// titleLabel is the title for assistive technology, with what its badge
+// counts.
+func (a *app) titleLabel(v *layout.View) string {
+	if n := a.forYouCount(); v.Kind == layout.ViewMessages && n > 0 {
+		return fmt.Sprintf(a.text("%s, %d for you", "%s，%d 条要你处理"), a.title(v), n)
+	}
+	return a.title(v)
 }

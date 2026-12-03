@@ -70,11 +70,12 @@ The **Agents** view, in Global, shows every coding agent running in Jun's termin
 
 **Messages**, in Global, is what agents and loops tell you, so you need not open them to see how it goes. They send it with [`jun tool message`](agent-tools.md#message).
 
-- Each message shows an icon for its kind, its number, its title, its age, its text and, when it links to something, a tag, the latest first.
-  - The icons tell what asks for you, a warning, what is done and what is for your information. When an agent sees that you handled what asked for you, it turns the icon to done.
+- Each message shows an icon for its kind, its number, its title, its age, its text and, when it links to something, a tag.
+- What waits on you comes first: what asks for you, then the warnings, then the rest; in each, the latest active first. The title of Messages counts what waits on you, while anything does.
+  - The icons tell what asks for you, a warning, what is done and what is for your information. When an agent sees that you handled what asked for you, it turns the icon to done; a task that ends turns those about it to done.
   - The number, such as `M12`, is what you and agents call the message by.
   - The tag names the project and the terminal, Diff or file: `#13 yimi`, `#13 yimi · Diff`, `yimi · notes.md`. `#13` is the number on the agent's row.
-- **Replies** are what agents added to a message later, indented below it, each with its age. A reply brings its message to the top.
+- **Replies** are what agents added to a message later, indented below it, each with its age. A reply brings its message to the top of its kind.
 - **Click a message with a tag** to go to what it links to:
 
   | It links to | Click | ⌘-click |
