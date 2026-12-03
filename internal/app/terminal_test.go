@@ -171,11 +171,11 @@ func TestTerminalInputCompositionClipboardAndResize(t *testing.T) {
 	tt.Key(0, ui.KeyEnter)
 	waitTerminal(t, tt, func() bool { return strings.Contains(term.Text(), "\n中文\n") })
 	tt.SetClipboard("printf '\\nPASTE_OK\\n'")
-	tt.Key(ui.Super, ui.KeyV)
+	tt.Key(platformMods(ui.Super, ui.KeyV), ui.KeyV)
 	tt.Key(0, ui.KeyEnter)
 	waitTerminal(t, tt, func() bool { return strings.Contains(term.Text(), "\nPASTE_OK\n") })
-	tt.Key(ui.Super, ui.KeyA)
-	tt.Key(ui.Super, ui.KeyC)
+	tt.Key(platformMods(ui.Super, ui.KeyA), ui.KeyA)
+	tt.Key(platformMods(ui.Super, ui.KeyC), ui.KeyC)
 	if !strings.Contains(tt.Clipboard(), "PASTE_OK") {
 		t.Fatal("terminal copy did not reach clipboard")
 	}

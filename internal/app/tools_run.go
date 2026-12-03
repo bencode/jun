@@ -156,11 +156,11 @@ func loopProgram(every time.Duration, command string) []string {
 	const script = `printf '\033]0;loop %s: %s\007' "$2" "$3"
 while :; do
   printf '\n── %s · %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$3"
-  "${SHELL:-/bin/zsh}" -l -c "$3"
+  "$4" -l -c "$3"
   printf '── exit %d · next in %s\n' "$?" "$2"
   sleep "$1"
 done`
-	return []string{"/bin/sh", "-c", script, "jun-loop", strconv.Itoa(int(every / time.Second)), everyLabel(every), command}
+	return []string{"/bin/sh", "-c", script, "jun-loop", strconv.Itoa(int(every / time.Second)), everyLabel(every), command, terminal.UserShell()}
 }
 
 // everyLabel writes an interval as it is typed: 5m, not 5m0s.

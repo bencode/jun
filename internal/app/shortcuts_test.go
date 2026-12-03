@@ -19,7 +19,7 @@ func TestShortcutsTargetFocusedRegionAndRespectModals(t *testing.T) {
 		a.focusRegion(r.ID)
 		tt.Frame()
 		before := len(r.Views)
-		tt.Key(ui.Super, ui.KeyT)
+		tt.Key(platformMods(ui.Super, ui.KeyT), ui.KeyT)
 		if len(r.Views) != before+1 {
 			t.Fatal("new terminal ignored active region")
 		}
@@ -28,7 +28,7 @@ func TestShortcutsTargetFocusedRegionAndRespectModals(t *testing.T) {
 		if !tt.Focused(contentLabel(a, opened)) {
 			t.Fatal("new terminal did not focus content")
 		}
-		tt.Key(ui.Super, ui.KeyT)
+		tt.Key(platformMods(ui.Super, ui.KeyT), ui.KeyT)
 		other := r.Active
 		tt.Key(ui.Ctrl|ui.Shift, ui.KeyTab)
 		if r.Active != opened.ID {
@@ -46,8 +46,8 @@ func TestShortcutsTargetFocusedRegionAndRespectModals(t *testing.T) {
 		if r.Active != other {
 			t.Fatal("previous tab did not wrap")
 		}
-		tt.Key(ui.Super, ui.KeyW)
-		tt.Key(ui.Super, ui.KeyW)
+		tt.Key(platformMods(ui.Super, ui.KeyW), ui.KeyW)
+		tt.Key(platformMods(ui.Super, ui.KeyW), ui.KeyW)
 		if len(r.Views) != before || a.sessionFor(opened.ID) != nil {
 			t.Fatal("close did not unbind view")
 		}
@@ -66,8 +66,8 @@ func TestShortcutsTargetFocusedRegionAndRespectModals(t *testing.T) {
 		a.focusRegion(r.ID)
 		tt.Frame()
 		views, before := slices.Clone(r.Views), len(p.Columns[1].Views)
-		tt.Key(ui.Super, ui.KeyW)
-		tt.Key(ui.Super, ui.KeyT)
+		tt.Key(platformMods(ui.Super, ui.KeyW), ui.KeyW)
+		tt.Key(platformMods(ui.Super, ui.KeyT), ui.KeyT)
 		if !slices.Equal(r.Views, views) || len(p.Columns[1].Views) != before+1 {
 			t.Fatalf("region %d: ⌘W closed a fixed view or ⌘T missed the last column", r.ID)
 		}
@@ -76,8 +76,8 @@ func TestShortcutsTargetFocusedRegionAndRespectModals(t *testing.T) {
 	tt.Frame()
 	region := a.targetRegion()
 	before := len(region.Views)
-	tt.Key(ui.Super, ui.KeyT)
-	tt.Key(ui.Super, ui.KeyW)
+	tt.Key(platformMods(ui.Super, ui.KeyT), ui.KeyT)
+	tt.Key(platformMods(ui.Super, ui.KeyW), ui.KeyW)
 	if len(region.Views) != before {
 		t.Fatal("shortcut crossed modal boundary")
 	}
@@ -94,8 +94,8 @@ func TestShortcutsTargetFocusedRegionAndRespectModals(t *testing.T) {
 func TestShortcutsOnEmptyRegionAndNoProject(t *testing.T) {
 	a := testNewApp(t)
 	tt := ui.NewTester(a.view, 1000, 640)
-	tt.Key(ui.Super, ui.KeyT)
-	tt.Key(ui.Super, ui.KeyW)
+	tt.Key(platformMods(ui.Super, ui.KeyT), ui.KeyT)
+	tt.Key(platformMods(ui.Super, ui.KeyW), ui.KeyW)
 	tt.Key(ui.Ctrl, ui.KeyTab)
 	if len(a.bindings) != 0 {
 		t.Fatal("empty startup created terminal")
@@ -104,13 +104,13 @@ func TestShortcutsOnEmptyRegionAndNoProject(t *testing.T) {
 	a.submitProject()
 	tt.Frame()
 	r := a.state.CurrentPerspective().Columns[0]
-	tt.Key(ui.Super, ui.KeyW)
-	tt.Key(ui.Super, ui.KeyW)
+	tt.Key(platformMods(ui.Super, ui.KeyW), ui.KeyW)
+	tt.Key(platformMods(ui.Super, ui.KeyW), ui.KeyW)
 	tt.Key(ui.Ctrl|ui.Shift, ui.KeyTab)
 	if len(r.Views) != 0 || !tt.Focused(fmt.Sprintf("Region menu %d", r.ID)) {
 		t.Fatal("last close did not retain empty region")
 	}
-	tt.Key(ui.Super, ui.KeyT)
+	tt.Key(platformMods(ui.Super, ui.KeyT), ui.KeyT)
 	if len(r.Views) != 1 {
 		t.Fatal("empty region could not create terminal")
 	}
@@ -122,7 +122,7 @@ func TestTabShortcutsSelectByPositionAndWrap(t *testing.T) {
 	a.focusRegion(r.ID)
 	tt.Frame()
 	for len(r.Views) < 3 {
-		tt.Key(ui.Super, ui.KeyT)
+		tt.Key(platformMods(ui.Super, ui.KeyT), ui.KeyT)
 	}
 	first, last := r.Views[0].ID, r.Views[len(r.Views)-1].ID
 	steps := []struct {
@@ -137,7 +137,7 @@ func TestTabShortcutsSelectByPositionAndWrap(t *testing.T) {
 		{ui.Super, ui.Key5, last},
 	}
 	for _, s := range steps {
-		tt.Key(s.mods, s.key)
+		tt.Key(platformMods(s.mods, s.key), s.key)
 		if r.Active != s.want {
 			t.Fatalf("%v+%v selected %d, want %d", s.mods, s.key, r.Active, s.want)
 		}
@@ -153,7 +153,7 @@ func TestRegionShortcutsFollowLayout(t *testing.T) {
 	tt.Frame()
 	press := func(mods ui.Modifiers, key ui.Key, want *layout.Region) {
 		t.Helper()
-		tt.Key(mods, key)
+		tt.Key(platformMods(mods, key), key)
 		if got := a.targetRegion(); got != want {
 			t.Fatalf("%v+%v focused region %d, want %d", mods, key, got.ID, want.ID)
 		}
@@ -200,7 +200,7 @@ func TestPerspectiveAndProjectShortcuts(t *testing.T) {
 		key  ui.Key
 	}{{ui.Super | ui.Alt, ui.KeyBracketRight}, {ui.Super | ui.Alt, ui.Key1}, {ui.Ctrl | ui.Super, ui.KeyBracketRight},
 		{ui.Ctrl | ui.Super, ui.Key1}, {ui.Super | ui.Shift, ui.KeyN}, {ui.Super | ui.Alt, ui.KeyRight}, {ui.Super, ui.KeyBracketRight}} {
-		et.Key(k.mods, k.key)
+		et.Key(platformMods(k.mods, k.key), k.key)
 	}
 	if empty.state.CurrentProject() != nil || empty.perspectiveForm.open || empty.errorOpen {
 		t.Fatal("shortcuts acted without a project")
@@ -209,16 +209,16 @@ func TestPerspectiveAndProjectShortcuts(t *testing.T) {
 	a, tt := testApp(t)
 	project := a.state.CurrentProject()
 	work, review := project.Perspectives[0].ID, project.Perspectives[1].ID
-	tt.Key(ui.Super|ui.Alt, ui.KeyBracketRight)
+	tt.Key(platformMods(ui.Super|ui.Alt, ui.KeyBracketRight), ui.KeyBracketRight)
 	if project.ActivePerspective != review || a.targetRegion() != a.state.CurrentPerspective().Columns[0] {
 		t.Fatal("next perspective did not select and focus Review")
 	}
-	tt.Key(ui.Super|ui.Alt, ui.KeyBracketRight)
-	tt.Key(ui.Super|ui.Alt, ui.Key9)
+	tt.Key(platformMods(ui.Super|ui.Alt, ui.KeyBracketRight), ui.KeyBracketRight)
+	tt.Key(platformMods(ui.Super|ui.Alt, ui.Key9), ui.Key9)
 	if project.ActivePerspective != work {
 		t.Fatal("perspective did not wrap or out-of-range position changed it")
 	}
-	tt.Key(ui.Super|ui.Alt, ui.Key2)
+	tt.Key(platformMods(ui.Super|ui.Alt, ui.Key2), ui.Key2)
 	if project.ActivePerspective != review {
 		t.Fatal("perspective position did not select Review")
 	}
@@ -229,22 +229,22 @@ func TestPerspectiveAndProjectShortcuts(t *testing.T) {
 	if err := a.state.SelectProject("Jun"); err != nil {
 		t.Fatal(err)
 	}
-	tt.Key(ui.Ctrl|ui.Super, ui.KeyBracketRight)
+	tt.Key(platformMods(ui.Ctrl|ui.Super, ui.KeyBracketRight), ui.KeyBracketRight)
 	if a.state.ActiveProject != "Other" {
 		t.Fatal("next project did not select Other")
 	}
-	tt.Key(ui.Ctrl|ui.Super, ui.KeyBracketRight)
-	tt.Key(ui.Ctrl|ui.Super, ui.Key9)
+	tt.Key(platformMods(ui.Ctrl|ui.Super, ui.KeyBracketRight), ui.KeyBracketRight)
+	tt.Key(platformMods(ui.Ctrl|ui.Super, ui.Key9), ui.Key9)
 	if a.state.ActiveProject != "Jun" || project.ActivePerspective != review {
 		t.Fatal("project did not wrap, ignore out-of-range position or keep its perspective")
 	}
-	tt.Key(ui.Ctrl|ui.Super, ui.Key2)
-	tt.Key(ui.Ctrl|ui.Super, ui.KeyBracketLeft)
+	tt.Key(platformMods(ui.Ctrl|ui.Super, ui.Key2), ui.Key2)
+	tt.Key(platformMods(ui.Ctrl|ui.Super, ui.KeyBracketLeft), ui.KeyBracketLeft)
 	if a.state.ActiveProject != "Jun" {
 		t.Fatal("project position or previous failed")
 	}
 
-	tt.Key(ui.Super|ui.Shift, ui.KeyN)
+	tt.Key(platformMods(ui.Super|ui.Shift, ui.KeyN), ui.KeyN)
 	if !a.perspectiveForm.open || a.perspectiveForm.id != 0 {
 		t.Fatal("new perspective shortcut did not open the form")
 	}

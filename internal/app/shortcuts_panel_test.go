@@ -21,10 +21,17 @@ func TestShortcutSearch(t *testing.T) {
 		}
 		return names
 	}
-	for query, want := range map[string]string{
+	queries := map[string]string{
 		"关闭": "Close tab", "close": "Close tab", "cmd+w": "Close tab", " CMD+W ": "Close tab", "⌘W": "Close tab",
 		"shift+cmd+n": "New perspective", "ctrl+shift+tab": "Previous tab", "cmd++": "Larger text", "cmd+-": "Smaller text",
-	} {
+	}
+	if !symbolKeys {
+		queries = map[string]string{
+			"关闭": "Close tab", "close": "Close tab", "ctrl+shift+w": "Close tab", " CTRL+SHIFT+W ": "Close tab", "shift+ctrl+w": "Close tab",
+			"ctrl+alt+shift+n": "New perspective", "ctrl+shift+tab": "Previous tab", "ctrl++": "Larger text", "ctrl+-": "Smaller text",
+		}
+	}
+	for query, want := range queries {
 		if !slices.Contains(actions(query), want) {
 			t.Errorf("searching %q did not find %s", query, want)
 		}
@@ -54,7 +61,7 @@ func TestShortcutsPanelEntries(t *testing.T) {
 		if a.shortcutsPanel.query != "close" || !tt.HasText("Close tab") || tt.HasText("New terminal") {
 			t.Fatalf("%s: typing did not search: %q", how, a.shortcutsPanel.query)
 		}
-		tt.Key(ui.Super, ui.KeyT)
+		tt.Key(platformMods(ui.Super, ui.KeyT), ui.KeyT)
 		tt.Key(0, ui.KeyEscape)
 		tt.Frame()
 		if a.shortcutsPanel.open || len(right.Views) != views || !tt.Focused(contentLabel(a, right.Views[0])) {
@@ -87,7 +94,8 @@ func TestPaletteShowsBoundKeys(t *testing.T) {
 		keys[item.title] = item.keys
 	}
 	for title, want := range map[string]string{
-		"New Terminal": "⌘T", "Toggle Side Bar": "⌘B", "Theme…": "", "Project: p9": "⌃⌘9", "Project: p10": "", "Perspective: Work": "⌘⌥1",
+		"New Terminal": onMac("⌘T", "Ctrl+Shift+T"), "Toggle Side Bar": onMac("⌘B", "Ctrl+Shift+B"), "Theme…": "",
+		"Project: p9": onMac("⌃⌘9", "Alt+Shift+9"), "Project: p10": "", "Perspective: Work": onMac("⌘⌥1", "Ctrl+Alt+1"),
 	} {
 		if got, ok := keys[title]; !ok || got != want {
 			t.Errorf("%s shows keys %q, want %q (listed %v)", title, got, want, ok)

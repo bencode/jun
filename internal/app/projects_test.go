@@ -131,21 +131,21 @@ func TestShelvedProjectsLeaveTheProjectKeys(t *testing.T) {
 		}
 	}
 	a.selectProject("A")
-	tt.Key(ui.Ctrl|ui.Super, ui.KeyH)
+	tt.Key(platformMods(ui.Ctrl|ui.Super, ui.KeyH), ui.KeyH)
 	if a.state.ActiveProject != "B" || !a.state.Projects[1].Shelved {
 		t.Fatalf("shelving A made %s current", a.state.ActiveProject)
 	}
-	tt.Key(ui.Ctrl|ui.Super, ui.KeyBracketRight)
-	tt.Key(ui.Ctrl|ui.Super, ui.KeyBracketRight)
+	tt.Key(platformMods(ui.Ctrl|ui.Super, ui.KeyBracketRight), ui.KeyBracketRight)
+	tt.Key(platformMods(ui.Ctrl|ui.Super, ui.KeyBracketRight), ui.KeyBracketRight)
 	if a.state.ActiveProject != "Jun" {
 		t.Fatalf("next project went to %s, not past the shelved A", a.state.ActiveProject)
 	}
-	tt.Key(ui.Ctrl|ui.Super, ui.Key2)
+	tt.Key(platformMods(ui.Ctrl|ui.Super, ui.Key2), ui.Key2)
 	if a.state.ActiveProject != "B" {
 		t.Fatalf("⌃⌘2 went to %s, counting the shelved A", a.state.ActiveProject)
 	}
 
-	tt.Key(ui.Ctrl|ui.Super, ui.Key0)
+	tt.Key(platformMods(ui.Ctrl|ui.Super, ui.Key0), ui.Key0)
 	tt.Frame()
 	items, err := a.paletteItems()
 	if err != nil || !a.palette.open || len(items) != 1 || items[0].title != "Shelved Project: A" {

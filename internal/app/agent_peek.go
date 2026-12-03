@@ -28,7 +28,7 @@ type agentPeek struct {
 	escapes int
 }
 
-var peekKeys = keyCombo{ui.Super, ui.KeyJ}
+var peekKeys = combo(ui.Super, ui.KeyJ)
 
 // peekAgent peeks the agent, or focuses its tab when that shows already.
 func (a *app) peekAgent(id terminal.ID) {

@@ -31,25 +31,25 @@ func TestRouteGoesBackAndForwardAcrossTabsPerspectivesAndProjects(t *testing.T) 
 			t.Fatalf("%s: at view %d, want %d", step, got, want)
 		}
 	}
-	tt.Key(ui.Super|ui.Alt, ui.KeyRight)        // the second column
-	tt.Key(ui.Super|ui.Alt, ui.KeyBracketRight) // Review
-	tt.Key(ui.Ctrl|ui.Super, ui.KeyBracketRight)
+	tt.Key(platformMods(ui.Super|ui.Alt, ui.KeyRight), ui.KeyRight)               // the second column
+	tt.Key(platformMods(ui.Super|ui.Alt, ui.KeyBracketRight), ui.KeyBracketRight) // Review
+	tt.Key(platformMods(ui.Ctrl|ui.Super, ui.KeyBracketRight), ui.KeyBracketRight)
 	if a.state.ActiveProject != "Other" {
 		t.Fatal("the project shortcut did not select Other")
 	}
 	other := a.location()
 
-	tt.Key(ui.Super, ui.KeyBracketLeft)
+	tt.Key(platformMods(ui.Super, ui.KeyBracketLeft), ui.KeyBracketLeft)
 	at(diff, "back from Other")
-	tt.Key(ui.Super, ui.KeyBracketLeft)
+	tt.Key(platformMods(ui.Super, ui.KeyBracketLeft), ui.KeyBracketLeft)
 	at(second, "back from Review")
-	tt.Key(ui.Super, ui.KeyBracketLeft)
+	tt.Key(platformMods(ui.Super, ui.KeyBracketLeft), ui.KeyBracketLeft)
 	at(first, "back from the second column")
-	tt.Key(ui.Super, ui.KeyBracketLeft)
+	tt.Key(platformMods(ui.Super, ui.KeyBracketLeft), ui.KeyBracketLeft)
 	at(first, "back from the first location")
-	tt.Key(ui.Super, ui.KeyBracketRight)
-	tt.Key(ui.Super, ui.KeyBracketRight)
-	tt.Key(ui.Super, ui.KeyBracketRight)
+	tt.Key(platformMods(ui.Super, ui.KeyBracketRight), ui.KeyBracketRight)
+	tt.Key(platformMods(ui.Super, ui.KeyBracketRight), ui.KeyBracketRight)
+	tt.Key(platformMods(ui.Super, ui.KeyBracketRight), ui.KeyBracketRight)
 	if a.state.ActiveProject != "Other" || !layout.SameLocation(a.location(), other) {
 		t.Fatal("forward did not come back to Other")
 	}
@@ -68,26 +68,26 @@ func TestRouteSkipsClosedTabsAndCountsAJumpOnce(t *testing.T) {
 		t.Fatalf("focusing Global recorded %v", a.route.history.Before)
 	}
 	a.focusRegion(work.Columns[0].ID)
-	tt.Key(ui.Super|ui.Alt, ui.KeyRight)
-	tt.Key(ui.Super|ui.Alt, ui.KeyBracketRight)
-	tt.Key(ui.Super, ui.KeyBracketLeft)
-	tt.Key(ui.Super, ui.KeyBracketLeft) // at first; ahead: second, then diff
+	tt.Key(platformMods(ui.Super|ui.Alt, ui.KeyRight), ui.KeyRight)
+	tt.Key(platformMods(ui.Super|ui.Alt, ui.KeyBracketRight), ui.KeyBracketRight)
+	tt.Key(platformMods(ui.Super, ui.KeyBracketLeft), ui.KeyBracketLeft)
+	tt.Key(platformMods(ui.Super, ui.KeyBracketLeft), ui.KeyBracketLeft) // at first; ahead: second, then diff
 
 	// Closing a place ahead skips it going forward.
 	a.closeView(work.Columns[1].ID, second)
 	tt.Frame()
-	tt.Key(ui.Super, ui.KeyBracketRight)
+	tt.Key(platformMods(ui.Super, ui.KeyBracketRight), ui.KeyBracketRight)
 	if got := a.location().View; got != diff {
 		t.Fatalf("forward went to view %d, want the diff %d past the closed tab", got, diff)
 	}
 	// Closing where the user is moves them, which is no move: what lay ahead stays.
-	tt.Key(ui.Super, ui.KeyBracketLeft)
+	tt.Key(platformMods(ui.Super, ui.KeyBracketLeft), ui.KeyBracketLeft)
 	a.closeView(work.Columns[0].ID, first)
 	tt.Frame()
 	if len(a.route.history.After) != 1 {
 		t.Fatalf("closing the current tab changed what lies ahead: %v", a.route.history.After)
 	}
-	tt.Key(ui.Super, ui.KeyBracketRight)
+	tt.Key(platformMods(ui.Super, ui.KeyBracketRight), ui.KeyBracketRight)
 	if got := a.location().View; got != diff {
 		t.Fatalf("forward after closing went to view %d", got)
 	}
@@ -103,7 +103,7 @@ func TestRouteSkipsClosedTabsAndCountsAJumpOnce(t *testing.T) {
 	if a.location().View != bottom || a.state.CurrentPerspective() != review {
 		t.Fatal("the terminal's tab did not show")
 	}
-	tt.Key(ui.Super, ui.KeyBracketLeft)
+	tt.Key(platformMods(ui.Super, ui.KeyBracketLeft), ui.KeyBracketLeft)
 	if !layout.SameLocation(a.location(), before) || a.state.CurrentPerspective() != work {
 		t.Fatalf("one step back went to %+v, want %+v", a.location(), before)
 	}

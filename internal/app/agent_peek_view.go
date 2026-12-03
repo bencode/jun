@@ -117,7 +117,7 @@ func (a *app) peekHeading(c *ui.Context, s *terminal.Session) {
 		})
 		ui.Spacer(c)
 		a.peekButton(c, fmt.Sprintf("%s %s", next, peekKeys), a.peekNext)
-		a.peekButton(c, a.text("Open Tab ⌘↩", "打开标签页 ⌘↩"), a.openPeekedTab)
+		a.peekButton(c, a.text("Open Tab ", "打开标签页 ")+submitKeys(), a.openPeekedTab)
 		closeButton := iconButton(c, closeIcon, fmt.Sprintf(a.text("Close Peek (%s)", "关闭 Peek (%s)"), closeTabKeys), 28, 14).
 			Radius(6).OnClick(a.closePeek)
 		if a.peek.escaped {

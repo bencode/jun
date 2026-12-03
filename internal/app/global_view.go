@@ -112,8 +112,15 @@ func (a *app) globalHeader(c *ui.Context, v *layout.View, first bool, current fu
 				a.titleBadge(c, v)
 			})
 			focused = title.FocusWithin()
+			var items func(*ui.Menu) // the view's own, above Global's in the first title
+			if v.Kind == layout.ViewTasks {
+				items = a.tasksMenu
+			}
 			if first {
-				a.regionMenu(c, r)
+				a.regionMenu(c, r, items)
+			} else if items != nil {
+				iconButton(c, moreIcon, fmt.Sprintf(a.text("%s menu", "%s菜单"), a.title(v)), 32, 16).
+					Tooltip(fmt.Sprintf(a.text("%s actions", "%s操作"), a.title(v))).Menu(items)
 			}
 		})
 		// Last, as a tab's mark is, so that it paints over the title.

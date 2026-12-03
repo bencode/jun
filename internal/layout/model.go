@@ -94,6 +94,7 @@ type State struct {
 	GlobalVisible bool          `json:"globalVisible"`
 	GlobalArrange GlobalArrange `json:"globalArrange,omitempty"`
 	RailExpanded  bool          `json:"railExpanded"`
+	TasksTab      string        `json:"tasksTab,omitempty"` // the tab Tasks shows: "" for Now, "goals"
 	// Chinese, Theme and TextSize are where earlier versions kept settings
 	// the settings file now holds: read once to move them there.
 	Chinese       bool    `json:"chinese,omitempty"`

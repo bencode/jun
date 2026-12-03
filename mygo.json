@@ -6,5 +6,16 @@
   "out": "build",
   "macos": {
     "minimumSystemVersion": "13.0"
+  },
+  "linux": {
+    "comment": "A workspace for running terminal coding agents side by side",
+    "categories": ["Development", "System", "TerminalEmulator"],
+    "webview": false,
+    "command": "jun",
+    "depends": {
+      "deb": ["fonts-noto-cjk"],
+      "rpm": ["google-noto-sans-cjk-fonts"],
+      "arch": ["noto-fonts-cjk"]
+    }
   }
 }
