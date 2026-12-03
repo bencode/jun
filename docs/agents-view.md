@@ -70,11 +70,12 @@ The **Agents** view, in Global, shows every coding agent running in Jun's termin
 
 **Messages**, in Global, is what agents and loops tell you, so you need not open them to see how it goes. They send it with [`jun tool message`](agent-tools.md#message).
 
-- Each message shows an icon for its kind, its number, its title, its age, its text and, when it links to something, a tag, the latest first.
-  - The icons tell what asks for you, a warning, what is done and what is for your information. When an agent sees that you handled what asked for you, it turns the icon to done.
+- Each message shows an icon for its kind, its number, its title, its age, its text and, when it links to something, a tag.
+- What waits on you comes first: what asks for you, then the warnings, then the rest; in each, the latest active first. The title of Messages counts what waits on you, while anything does.
+  - The icons tell what asks for you, a warning, what is done and what is for your information. When an agent sees that you handled what asked for you, it turns the icon to done; a task that ends turns those about it to done.
   - The number, such as `M12`, is what you and agents call the message by.
   - The tag names the project and the terminal, Diff or file: `#13 yimi`, `#13 yimi · Diff`, `yimi · notes.md`. `#13` is the number on the agent's row.
-- **Replies** are what agents added to a message later, indented below it, each with its age. A reply brings its message to the top.
+- **Replies** are what agents added to a message later, indented below it, each with its age. A reply brings its message to the top of its kind.
 - **Click a message with a tag** to go to what it links to:
 
   | It links to | Click | ⌘-click |
@@ -88,6 +89,7 @@ The **Agents** view, in Global, shows every coding agent running in Jun's termin
 - A long text shows four lines and a message its last three replies. **Show more** opens it where it is, and **Show less** folds it.
 - Messages, like Agents and Tasks, keep the size of Jun's own text, whatever the [text size](shortcuts.md#text-size) of terminals.
 - **Tab** from the title of Messages, past its ⋯ if it has one, reaches the list: **↑** and **↓** move through it, **↩** acts as a click, and **→** and **←** open and fold a long text.
+- **Delete** in a message's context menu, or **⌫** on the row chosen, takes the message out at once, with no question: a message lasts only until Jun quits anyway. The choice goes to the message below, or above for the last one. What it links to stays, and its number is not given again. Agents delete one with [`jun tool message delete`](agent-tools.md#deleting-a-message).
 - Messages last until Jun quits. It keeps the last 500.
 
 Global shows its views together, without tabs:

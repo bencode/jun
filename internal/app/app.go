@@ -54,7 +54,7 @@ type app struct {
 	messages        []message         // oldest first
 	lastMessage     uint64            // the last message's ID
 	messagesList    ui.ListState
-	messageSelected int
+	messageSelected uint64  // ID of the message chosen, even if its row moves
 	messagesWidth   float32 // the list's, for the rows to tell which texts fold
 	selectedTask    int     // the task chosen in Tasks, whose messages and agent stand out; 0 none
 	tasksList       ui.ListState

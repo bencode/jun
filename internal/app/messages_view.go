@@ -3,6 +3,7 @@ package app
 import (
 	"cmp"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/bencode/jun/internal/terminal"
@@ -19,7 +20,8 @@ const (
 	messageGap     float32 = 6
 )
 
-// messagesView lists what agents told the user, the latest first.
+// messagesView lists what agents told the user: what waits on them first,
+// then the latest active.
 func (a *app) messagesView(c *ui.Context) {
 	c.After(time.Minute) // for the ages to follow
 	area := ui.Column(c.Key("messages")).Fill()
@@ -40,34 +42,48 @@ func (a *app) messagesView(c *ui.Context) {
 }
 
 // messageList keeps the keyboard on the list: its rows take no focus, so
-// ↩, → and ← always act on the row chosen, which a click chooses too.
+// ↩, →, ← and ⌫ always act on the row chosen, which a click chooses too.
+// A message goes once the list is built, whose rows it would move.
 func (a *app) messageList(c *ui.Context) {
-	at := func(row int) message { return a.messages[len(a.messages)-1-row] }
+	rows := a.messageRows()
+	at := func(row int) message { return rows[row] }
+	selected := slices.IndexFunc(rows, func(m message) bool { return m.ID == a.messageSelected })
 	st := &a.messagesList
-	if st.Selected == nil {
-		a.messageSelected = -1
-		st.Selected = &a.messageSelected
-	}
+	st.Selected = &selected
+	st.Choose(selected)
 	st.Key = func(row int) any { return at(row).ID }
 	first, _ := st.Visible()
 	st.KeepOffset = first == 0 // the latest shows as it comes; scrolled away, the rows stay
 	st.Label = func(row int) string { return at(row).name() }
 	now := time.Now()
-	clicked := false
-	list := ui.List(c, st, len(a.messages), func(row int) {
-		if a.messageRow(c, at(row), now, row == a.messageSelected) {
-			a.messageSelected, clicked = row, true
+	clicked, deleted := false, uint64(0)
+	list := ui.List(c, st, len(rows), func(row int) {
+		m := at(row)
+		click, remove := a.messageRow(c, m, now, row == selected)
+		if click {
+			selected, clicked = row, true
+		}
+		if remove {
+			deleted = m.ID
 		}
 	}).Gap(8).Dividers(1, a.theme.Border).Grow(1).FillWidth()
 	if clicked {
 		list.Focus()
 		c.Invalidate()
 	}
-	chosen := a.messageSelected
-	if chosen < 0 || chosen >= len(a.messages) {
+	a.messageSelected = 0
+	if selected >= 0 && selected < len(rows) {
+		a.messageSelected = at(selected).ID
+	}
+	if deleted != 0 {
+		a.deleteMessage(deleted)
+		c.Invalidate()
 		return
 	}
-	m := at(chosen)
+	if a.messageSelected == 0 {
+		return
+	}
+	m := at(selected)
 	if list.Submitted() && a.messageLive(m) {
 		a.openMessage(m, false)
 		c.Invalidate()
@@ -80,10 +96,15 @@ func (a *app) messageList(c *ui.Context) {
 		a.setMessageWhole(m.ID, false)
 		c.Invalidate()
 	}
+	if list.Shortcut(0, ui.KeyBackspace) || list.Shortcut(0, ui.KeyDelete) {
+		a.deleteMessage(m.ID)
+		c.Invalidate()
+	}
 }
 
-// messageRow reports a click on the row or on its fold control.
-func (a *app) messageRow(c *ui.Context, m message, now time.Time, chosen bool) (clicked bool) {
+// messageRow reports a click on the row or on its fold control, and Delete
+// chosen in its menu.
+func (a *app) messageRow(c *ui.Context, m message, now time.Time, chosen bool) (clicked, deleted bool) {
 	width, size := a.messagesWidth-2*(messagePadding+messageBorder), a.messageSize()
 	textWidth := width
 	if m.Title == "" {
@@ -95,7 +116,9 @@ func (a *app) messageRow(c *ui.Context, m message, now time.Time, chosen bool) (
 	if m.Link != nil && m.Link.Kind == tool.TargetTerminal && terminal.ID(m.Link.ID) == a.peek.id {
 		border = a.theme.Accent
 	}
-	row := ui.Column(c).FillWidth().Gap(4).Padding(6, messagePadding).Radius(6).Border(messageBorder, border)
+	row := ui.Column(c).FillWidth().Gap(4).Padding(6, messagePadding).Radius(6).Border(messageBorder, border).ContextMenu(func(menu *ui.Menu) {
+		deleted = menu.Item(a.text("Delete", "删除")).Chosen()
+	})
 	if m.Task != 0 && m.Task == a.selectedTask {
 		row.Background(a.taskTint())
 	}
@@ -121,9 +144,9 @@ func (a *app) messageRow(c *ui.Context, m message, now time.Time, chosen bool) (
 	}
 	if live && row.Clicked() {
 		a.openMessage(m, row.ClickModifiers()&clickMod != 0)
-		return true
+		return true, deleted
 	}
-	return clicked
+	return clicked, deleted
 }
 
 // messageFoot closes the row with its tag, fold control and age, and

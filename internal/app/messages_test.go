@@ -383,13 +383,13 @@ func TestKeysGoThroughMessages(t *testing.T) {
 	tt.Frame()
 	tt.Key(0, ui.KeyDown)
 	tt.Frame()
-	if a.messageSelected != 1 || a.peek.id != 0 {
-		t.Fatalf("row %d, peek %d", a.messageSelected, a.peek.id)
+	if *a.messagesList.Selected != 1 || a.peek.id != 0 {
+		t.Fatalf("row %d, peek %d", *a.messagesList.Selected, a.peek.id)
 	}
 	say(t, a, sessions[2], "Newest")
 	tt.Frame()
-	if a.messageSelected != 2 {
-		t.Fatalf("the choice left its message: row %d", a.messageSelected)
+	if *a.messagesList.Selected != 2 {
+		t.Fatalf("the choice left its message: row %d", *a.messagesList.Selected)
 	}
 	tt.Key(0, ui.KeyEnter)
 	tt.Frame()
@@ -554,8 +554,8 @@ func TestAReplyBringsItsMessageUp(t *testing.T) {
 		tt.Key(0, ui.KeyDown)
 		tt.Frame()
 	}
-	if a.messageSelected != 2 {
-		t.Fatalf("row %d", a.messageSelected)
+	if *a.messagesList.Selected != 2 {
+		t.Fatalf("row %d", *a.messagesList.Selected)
 	}
 	reply(t, a, sessions[1], asked, "You answered")
 	tt.Frame()
@@ -565,8 +565,8 @@ func TestAReplyBringsItsMessageUp(t *testing.T) {
 	if !tt.HasText("You answered") {
 		t.Fatalf("no reply in %v", tt.Texts())
 	}
-	if a.messageSelected != 0 {
-		t.Fatalf("the choice left its message: row %d", a.messageSelected)
+	if *a.messagesList.Selected != 0 {
+		t.Fatalf("the choice left its message: row %d", *a.messagesList.Selected)
 	}
 }
 
@@ -606,6 +606,141 @@ func TestARefusedUpdateChangesNothing(t *testing.T) {
 	if !slices.Equal(messageTexts(a), []string{"Newest", "It asks"}) || list[1].Kind != tool.MessageAsk || len(list[1].Replies) != 0 {
 		t.Fatalf("messages %+v", list)
 	}
+}
+
+func deleteMessage(a *app, from []int, id uint64) tool.Response {
+	return a.uiAnswers(tool.Request{Op: tool.OpDeleteMessage, Message: id}, from)[tool.OpDeleteMessage]()
+}
+
+func TestAMessageSentByMistakeGoes(t *testing.T) {
+	a, _, sessions := agentsApp(t)
+	shell := shellOf(t, sessions[0])
+	say(t, a, sessions[0], "Oldest")
+	mistake := say(t, a, sessions[0], "By mistake").Created
+	say(t, a, sessions[0], "Newest")
+	if resp := deleteMessage(a, nil, mistake); !strings.HasPrefix(resp.Error, "caller is not a terminal of this Jun") {
+		t.Fatalf("from outside Jun: %q", resp.Error)
+	}
+	if resp := deleteMessage(a, shell, mistake); resp.Error != "" {
+		t.Fatal(resp.Error)
+	}
+	if got := messageTexts(a); !slices.Equal(got, []string{"Newest", "Oldest"}) {
+		t.Fatalf("rows %v", got)
+	}
+	gone := fmt.Sprintf("no message %d", mistake)
+	if resp := deleteMessage(a, shell, mistake); resp.Error != gone {
+		t.Fatalf("deleted twice: %q", resp.Error)
+	}
+	if resp := update(t, a, sessions[0], tool.Request{Message: mistake, Text: "x"}); resp.Error != gone {
+		t.Fatalf("updated once gone: %q", resp.Error)
+	}
+	if id := say(t, a, sessions[0], "Next").Created; id != mistake+2 {
+		t.Fatalf("the next message is M%d", id)
+	}
+}
+
+// The menu and ⌫ take a message out; the choice goes to the next older
+// row, or the newer one past the last, and stays with a message that
+// stays.
+func TestTheUserDeletesAMessage(t *testing.T) {
+	a, tt, sessions := agentsApp(t)
+	a.state.GlobalVisible = true
+	for _, text := range []string{"Oldest", "Older", "Middle", "Newer", "Newest"} {
+		say(t, a, sessions[0], text)
+	}
+	tt.Frame()
+	if err := tt.RightClick("Newer"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.ChooseMenuItem("Delete"); err != nil {
+		t.Fatalf("%v in %q", err, tt.Menu())
+	}
+	tt.Frame()
+	if got := messageTexts(a); !slices.Equal(got, []string{"Newest", "Middle", "Older", "Oldest"}) {
+		t.Fatalf("rows %v", got)
+	}
+	a.focusRegion(a.state.Global.ID)
+	tt.Frame()
+	tt.Key(platformMods(ui.Super, ui.Key3), ui.Key3)
+	tt.Frame()
+	tt.Key(0, ui.KeyTab)
+	tt.Frame()
+	for range 2 {
+		tt.Key(0, ui.KeyDown)
+		tt.Frame()
+	}
+	tt.Key(0, ui.KeyBackspace)
+	tt.Frame()
+	if got := messageTexts(a); !slices.Equal(got, []string{"Newest", "Older", "Oldest"}) || *a.messagesList.Selected != 1 {
+		t.Fatalf("rows %v, row %d chosen", got, *a.messagesList.Selected)
+	}
+	shell := shellOf(t, sessions[0])
+	if resp := deleteMessage(a, shell, a.messages[len(a.messages)-1].ID); resp.Error != "" {
+		t.Fatal(resp.Error)
+	}
+	tt.Frame()
+	if got := messageTexts(a); !slices.Equal(got, []string{"Older", "Oldest"}) || *a.messagesList.Selected != 0 {
+		t.Fatalf("the choice left its message: row %d", *a.messagesList.Selected)
+	}
+	tt.Key(0, ui.KeyDown)
+	tt.Frame()
+	tt.Key(0, ui.KeyDelete)
+	tt.Frame()
+	if got := messageTexts(a); !slices.Equal(got, []string{"Older"}) || *a.messagesList.Selected != 0 {
+		t.Fatalf("past the last: rows %v, row %d chosen", got, *a.messagesList.Selected)
+	}
+}
+
+func TestDeletingAfterReorderingKeepsTheMessageSelection(t *testing.T) {
+	a, tt, sessions := agentsApp(t)
+	a.state.GlobalVisible = true
+	session := sessions[0]
+	warning := post(t, a, session, tool.Request{Text: "Warning", Kind: tool.MessageWarn}).Created
+	older := say(t, a, session, "Older news").Created
+	newer := say(t, a, session, "Newer news").Created
+	ask := post(t, a, session, tool.Request{Text: "Ask", Kind: tool.MessageAsk}).Created
+	tt.Frame()
+	a.focusRegion(a.state.Global.ID)
+	tt.Frame()
+	tt.Key(platformMods(ui.Super, ui.Key3), ui.Key3)
+	tt.Frame()
+	tt.Key(0, ui.KeyTab)
+	tt.Frame()
+	for range 2 {
+		tt.Key(0, ui.KeyDown)
+		tt.Frame()
+	}
+	checkChoice := func(want uint64) {
+		t.Helper()
+		rows := a.messageRows()
+		row := *a.messagesList.Selected
+		if row < 0 || row >= len(rows) || rows[row].ID != want {
+			t.Fatalf("row %d chosen, want M%d among %v", row, want, messageTexts(a))
+		}
+	}
+	checkChoice(warning)
+	if resp := update(t, a, session, tool.Request{Message: warning, Kind: tool.MessageDone}); resp.Error != "" {
+		t.Fatal(resp.Error)
+	}
+	shell := shellOf(t, session)
+	if resp := deleteMessage(a, shell, newer); resp.Error != "" {
+		t.Fatal(resp.Error)
+	}
+	tt.Frame()
+	checkChoice(warning)
+
+	// Delete the selected message after it moves to the top, then delete
+	// its successor before the list has a chance to build again.
+	if resp := update(t, a, session, tool.Request{Message: warning, Kind: tool.MessageAsk, Text: "Waiting again"}); resp.Error != "" {
+		t.Fatal(resp.Error)
+	}
+	for _, id := range []uint64{warning, ask} {
+		if resp := deleteMessage(a, shell, id); resp.Error != "" {
+			t.Fatal(resp.Error)
+		}
+	}
+	tt.Frame()
+	checkChoice(older)
 }
 
 func TestAMessageKeepsItsLatestReplies(t *testing.T) {
@@ -665,5 +800,126 @@ func TestRepliesFold(t *testing.T) {
 	tt.Frame()
 	if !tt.HasText("Reply 0") || tt.HasText("1 earlier") {
 		t.Fatalf("opened: %v", tt.Texts())
+	}
+}
+
+// Messages lists what waits on the user first, a question before a
+// warning, then the latest active; the tool lists them by time alone.
+func TestMessagesForTheUserComeFirst(t *testing.T) {
+	a, tt, sessions := agentsApp(t)
+	a.state.GlobalVisible = true
+	kinds := []struct {
+		text string
+		kind tool.MessageKind
+	}{{"Old ask", tool.MessageAsk}, {"Warning", tool.MessageWarn}, {"News", tool.MessageInfo}, {"New ask", tool.MessageAsk}, {"Done", tool.MessageDone}}
+	ids := map[string]uint64{}
+	for _, k := range kinds {
+		ids[k.text] = post(t, a, sessions[0], tool.Request{Text: k.text, Kind: k.kind}).Created
+	}
+	rows := func() []string {
+		var texts []string
+		for _, m := range a.messageRows() {
+			texts = append(texts, m.Text)
+		}
+		return texts
+	}
+	if got := rows(); !slices.Equal(got, []string{"New ask", "Old ask", "Warning", "Done", "News"}) {
+		t.Fatalf("rows %v", got)
+	}
+	reply(t, a, sessions[1], ids["Old ask"], "Still waiting")
+	reply(t, a, sessions[1], ids["News"], "More news")
+	if got := rows(); !slices.Equal(got, []string{"Old ask", "New ask", "Warning", "News", "Done"}) {
+		t.Fatalf("after replies, rows %v", got)
+	}
+	if got := messageTexts(a); !slices.Equal(got, []string{"News", "Old ask", "Done", "New ask", "Warning"}) {
+		t.Fatalf("the tool lists %v", got)
+	}
+	// Deleting the row chosen chooses the row below it as Messages lists them.
+	tt.Frame()
+	a.focusRegion(a.state.Global.ID)
+	tt.Frame()
+	tt.Key(platformMods(ui.Super, ui.Key3), ui.Key3)
+	tt.Frame()
+	tt.Key(0, ui.KeyTab)
+	tt.Frame()
+	tt.Key(0, ui.KeyDown)
+	tt.Frame()
+	tt.Key(0, ui.KeyDown)
+	tt.Frame()
+	tt.Key(0, ui.KeyBackspace)
+	tt.Frame()
+	if got := rows(); !slices.Equal(got, []string{"Old ask", "Warning", "News", "Done"}) || *a.messagesList.Selected != 1 {
+		t.Fatalf("rows %v, row %d chosen", got, *a.messagesList.Selected)
+	}
+}
+
+// The title of Messages counts what waits on the user, while anything
+// does.
+func TestTheTitleOfMessagesCountsWhatWaits(t *testing.T) {
+	a, tt, sessions := agentsApp(t)
+	a.state.GlobalVisible = true
+	say(t, a, sessions[0], "News")
+	tt.Frame()
+	if !tt.HasText("Messages") || tt.HasText("Messages, 1 for you") {
+		t.Fatalf("a count with nothing waiting: %v", tt.Texts())
+	}
+	asked := post(t, a, sessions[0], tool.Request{Text: "Merge it?", Kind: tool.MessageAsk}).Created
+	post(t, a, sessions[0], tool.Request{Text: "The build broke", Kind: tool.MessageWarn})
+	tt.Frame()
+	if !tt.HasText("Messages, 2 for you") || !tt.HasText("2") {
+		t.Fatalf("no count of 2 in %v", tt.Texts())
+	}
+	if resp := update(t, a, sessions[0], tool.Request{Message: asked, Kind: tool.MessageDone}); resp.Error != "" {
+		t.Fatal(resp.Error)
+	}
+	tt.Frame()
+	if !tt.HasText("Messages, 1 for you") || tt.HasText("Messages, 2 for you") {
+		t.Fatalf("the count did not follow: %v", tt.Texts())
+	}
+}
+
+// A task that ends settles the messages about it that wait on the user,
+// once, and leaves the rest.
+func TestATaskEndingSettlesItsAsks(t *testing.T) {
+	a, _, sessions := agentsApp(t)
+	from := shellOf(t, sessions[0])
+	goal, err := a.toolAddGoal(tool.Request{Item: &tool.Item{Title: ptr("Ship"), Outcome: ptr("Shipped")}}, from)
+	if err != nil {
+		t.Fatal(err)
+	}
+	add := func(title string) int {
+		id, err := a.toolAddTask(tool.Request{Item: &tool.Item{Goal: &goal, Title: ptr(title)}}, from)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	task, other := add("Merge"), add("Release")
+	ask := post(t, a, sessions[0], tool.Request{Text: "Merge it?", Kind: tool.MessageAsk, Task: task}).Created
+	warn := post(t, a, sessions[0], tool.Request{Text: "Tests flaky", Kind: tool.MessageWarn, Task: task}).Created
+	info := post(t, a, sessions[0], tool.Request{Text: "Started", Task: task}).Created
+	elsewhere := post(t, a, sessions[0], tool.Request{Text: "Release when?", Kind: tool.MessageAsk, Task: other}).Created
+	kind := func(id uint64) tool.MessageKind {
+		return a.messages[slices.IndexFunc(a.messages, func(m message) bool { return m.ID == id })].Kind
+	}
+	set := func(item tool.Item) {
+		item.ID = task
+		if err := a.toolUpdateTask(tool.Request{Item: &item}, from); err != nil {
+			t.Fatal(err)
+		}
+	}
+	set(tool.Item{State: ptr("doing")})
+	if kind(ask) != tool.MessageAsk {
+		t.Fatal("a task at work settled its ask")
+	}
+	set(tool.Item{State: ptr("done")})
+	if kind(ask) != tool.MessageDone || kind(warn) != tool.MessageDone || kind(info) != tool.MessageInfo || kind(elsewhere) != tool.MessageAsk {
+		t.Fatalf("kinds %s %s %s %s", kind(ask), kind(warn), kind(info), kind(elsewhere))
+	}
+	// Asked again about the ended task, the user is asked until it ends anew.
+	again := post(t, a, sessions[0], tool.Request{Text: "Tag it?", Kind: tool.MessageAsk, Task: task}).Created
+	set(tool.Item{Title: ptr("Merge the branch")})
+	if kind(again) != tool.MessageAsk || a.openAsks(task) != 1 {
+		t.Fatal("a task ended before settled a later ask")
 	}
 }
