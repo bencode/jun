@@ -129,7 +129,7 @@ func (a *app) sessionsView(c *ui.Context, v *layout.View) {
 }
 
 func (a *app) sessionsMessage(c *ui.Context, l *sessionList, query string) {
-	message := a.text("No Claude Code or Codex sessions in this project yet.", "这个项目还没有 Claude Code 或 Codex 会话。")
+	message := a.text("No agent sessions in this project yet.", "这个项目还没有 agent 会话。")
 	if l.loading && l.scanned.IsZero() {
 		message = a.text("Reading sessions…", "正在读取会话……")
 	} else if strings.TrimSpace(query) != "" {

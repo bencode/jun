@@ -376,7 +376,8 @@ func TestToolsAnswerOverTheSocket(t *testing.T) {
 	withSessions := func(args ...string) int {
 		return Main(args, strings.NewReader(""), &bytes.Buffer{}, &bytes.Buffer{}, func(name string) string {
 			return map[string]string{EnvAPI: path, "CODEX_THREAD_ID": "t1", "CODEX_HOME": "/h/codex", "CLAUDE_CODE_SESSION_ID": "c1",
-				"PI_SESSION_ID": "p1", "PI_SESSION_FILE": "/h/pi/p1.jsonl"}[name]
+				"PI_SESSION_ID": "p1", "PI_SESSION_FILE": "/h/pi/p1.jsonl",
+				"ANTIGRAVITY_CONVERSATION_ID": "a1", "ANTIGRAVITY_APP_DATA_DIR": "/h/agy"}[name]
 		})
 	}
 	if withSessions("terminals", "update", "3", "--name", "欧拉") != 0 || withSessions("terminals", "update", "3", "--every", "5m") != 0 {
@@ -398,7 +399,7 @@ func TestToolsAnswerOverTheSocket(t *testing.T) {
 		t.Fatalf("open file: %d %q", code, out)
 	}
 	sessions := Sessions{Claude: AgentSession{ID: "c1"}, Codex: AgentSession{ID: "t1", Home: "/h/codex"},
-		Pi: AgentSession{ID: "p1", Path: "/h/pi/p1.jsonl"}}
+		Pi: AgentSession{ID: "p1", Path: "/h/pi/p1.jsonl"}, Agy: AgentSession{ID: "a1", Home: "/h/agy"}}
 	want := []Request{{Op: OpTerminals}, {Op: OpScreen, Terminal: 3, Lines: 2}, {Op: OpScreen, Terminal: 9, Lines: DefaultLines},
 		{Op: OpOpen, Target: &Target{Kind: TargetDiff, ID: 7}, In: "Review"},
 		{Op: OpClose, Target: &Target{Kind: TargetPerspective, Name: "Review"}}, {Op: OpBack}, {Op: OpBack, Caller: 5},

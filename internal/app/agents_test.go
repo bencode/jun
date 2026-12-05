@@ -223,3 +223,16 @@ func TestAgentsShowTimersAndHeldTexts(t *testing.T) {
 		t.Errorf("label %q", label)
 	}
 }
+
+func TestAgentsShowAgy(t *testing.T) {
+	a, tt, sessions := agentsApp(t)
+	a.agents[sessions[0].ID] = agentInfo{agent.Agy, agent.Working}
+	tt.Frame()
+	row(t, tt, a, sessions[0])
+	if !tt.HasText("Jun · Agy") {
+		t.Fatal("Agy subtitle not shown")
+	}
+	if label := a.agentLabel(sessions[0]); !strings.Contains(label, "Jun Agy") {
+		t.Fatalf("label %q, want Agy", label)
+	}
+}

@@ -1,0 +1,8 @@
+  UI Display Name
+  Which display name should Jun use for Antigravity CLI?
+
+  › 1. Agy (Recommended)
+    2. Antigravity
+    3. Other
+
+  ←/→ to navigate · Enter to select · Esc to cancel

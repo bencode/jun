@@ -41,7 +41,7 @@ Run it as "$JUN_BIN" tool …, which works whatever PATH says.
         project  the project it belongs to
         dir      its shell's directory
         title    its title, as Jun shows it
-        agent    claude, codex or pi, when one runs in it; absent otherwise
+        agent    claude, codex, pi or agy, when one runs in it; absent otherwise
         status   waiting, working or idle, with agent
         self     true for the terminal the caller runs in
         lead     the terminal of the agent that leads it, when one does:
@@ -305,10 +305,10 @@ the session, and set what it prints:
   ` + EnvCommand + `
 
 In a sandbox: the commands connect to the Unix socket in JUN_API. Codex's
-sandbox blocks it ("connect: operation not permitted"): approve running
-the command outside the sandbox, or set network_access = true under
-[sandbox_workspace_write] in ~/.codex/config.toml. Claude Code's sandbox
-and Pi let it through.
+and Antigravity CLI's (agy) default sandboxes block it ("connect: operation
+not permitted"): approve running the command outside the sandbox, or for
+Codex set network_access = true under [sandbox_workspace_write] in
+~/.codex/config.toml. Claude Code's sandbox and Pi let it through.
 `
 
 var errHelp = errors.New("help")

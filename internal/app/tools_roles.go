@@ -172,7 +172,7 @@ func (a *app) toolRoles(req tool.Request) ([]tool.Role, error) {
 		return strings.Compare(roles.Key(x.Name), roles.Key(y.Name))
 	})
 	if req.Mine {
-		for _, agent := range []string{"claude", "codex", "pi"} {
+		for _, agent := range []string{"claude", "codex", "pi", "agy"} {
 			if own := req.Sessions.Of(agent); own.ID != "" {
 				if r, ok := a.roles.Of(agent, own.ID); ok {
 					return []tool.Role{a.toolRole(r, held, limit)}, nil

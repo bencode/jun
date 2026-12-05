@@ -1,6 +1,6 @@
 # Jun
 
-A native workspace for macOS and Linux, for running terminal coding agents (Claude Code, Codex, Pi) side by side, across projects.
+A native workspace for macOS and Linux, for running terminal coding agents (Claude Code, Codex, Pi, Antigravity CLI) side by side, across projects.
 
 - **Platform**: Apple Silicon Mac, macOS 13 or later; Linux on x86-64 and ARM64, with GTK 3 and glibc 2.28 or later (Ubuntu 22.04 and later)
 - **Built with**: Go and [MyGo](https://github.com/egoist/mygo); terminals rendered on the GPU by Ghostty; no WebView
@@ -60,7 +60,7 @@ alias jun=/Applications/Jun.app/Contents/MacOS/Jun
 
 1. **Open a project**: ⌘O, or drag a directory onto the project rail at the window's left.
 2. **Open a terminal**: ⌘T.
-3. **Run an agent** in it: `claude`, `codex` or `pi`.
+3. **Run an agent** in it: `claude`, `codex`, `pi` or `agy`.
 4. **Watch your agents**: show Global with the rightmost switch at the top right. The **Agents** view lists every agent in every project, the ones waiting for you first.
 5. **Look back**: **Sessions** in the side bar (⌘B) lists past sessions. ⌘⇧D reviews a branch's changes.
 
@@ -69,9 +69,9 @@ alias jun=/Applications/Jun.app/Contents/MacOS/Jun
 - **Projects and perspectives**: many projects in one window. Each has named layouts, such as Work and Review. → [Workspace](docs/workspace.md)
 - **Layout**: one to three columns, a bottom region, the side bar and Global. Drag tabs between them. → [Workspace](docs/workspace.md)
 - **Terminals**: Ghostty on the GPU. Shells keep running when their tab is closed or hidden, and can be reopened. → [Terminals](docs/terminals.md)
-- **Agents**: Claude Code, Codex and Pi across all projects, as waiting, working or idle, with live cards of their screens. → [Agents](docs/agents-view.md)
+- **Agents**: Claude Code, Codex, Pi and Antigravity CLI (`agy`) across all projects, as waiting, working or idle, with live cards of their screens. → [Agents](docs/agents-view.md)
 - **Files**: the repository by branch and worktree, read-only, with Markdown and image previews. ⌘P searches it. → [Files](docs/files.md)
-- **Sessions**: the project's Claude Code and Codex history. Read a session, or resume it in a terminal. → [Sessions](docs/sessions.md)
+- **Sessions**: the project's Claude Code, Codex, Pi and Antigravity CLI history. Read a session, or resume it in a terminal. → [Sessions](docs/sessions.md)
 - **Diff**: a branch's changes, side by side or unified, to review an agent's work before its pull request. → [Diff](docs/diff.md)
 - **Command palette**: ⌘K for commands, projects, perspectives and directories.
 - **Keyboard**: shortcuts for tabs, regions, perspectives and projects. They are listed under **Keyboard Shortcuts** in ⌘K. → [Shortcuts](docs/shortcuts.md)
@@ -92,7 +92,7 @@ alias jun=/Applications/Jun.app/Contents/MacOS/Jun
 | `settings.yaml` | language, theme, text size, Claude Code folders | `~/.config/jun/settings.yaml` | `JUN_SETTINGS_PATH` |
 | `config.json` | projects, perspectives, layout, tabs | `~/Library/Application Support/Jun/config.json` | `JUN_CONFIG_PATH` |
 
-- **Sessions** reads Claude Code's sessions from `claude.configDirs` in the settings file, else from `CLAUDE_CONFIG_DIR`, else from `~/.claude`. It reads Codex's from `CODEX_HOME`, else from `~/.codex`.
+- **Sessions** reads Claude Code's sessions from `claude.configDirs` in the settings file, else from `CLAUDE_CONFIG_DIR`, else from `~/.claude`. It reads Codex's from `CODEX_HOME`, else from `~/.codex`, Pi's from `PI_CODING_AGENT_SESSION_DIR` / `PI_CODING_AGENT_DIR` / `~/.pi/agent/sessions`, and Antigravity CLI's from `ANTIGRAVITY_APP_DATA_DIR`, else `~/.gemini/antigravity-cli`.
 - More: [Configuration](docs/configuration.md), [Settings](docs/settings.md).
 
 ## Limitations
@@ -124,7 +124,7 @@ go tool mygo build -platform darwin/arm64   # build/darwin-arm64/Jun.app and the
 | `internal/settings` | the settings file |
 | `internal/terminal` | terminal sessions and their lifecycle |
 | `internal/agent` | recognizing agents and reading their status |
-| `internal/history` | reading Claude Code, Codex and Pi sessions |
+| `internal/history` | reading Claude Code, Codex, Pi and Antigravity CLI sessions |
 | `internal/repo` | Git: branches, worktrees, files and diffs |
 | `internal/theme` | Jun's colors, and Ghostty's themes |
 

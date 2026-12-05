@@ -222,3 +222,54 @@ func TestRolesKeepTheirLeadsAndWhetherOpen(t *testing.T) {
 		t.Fatalf("still away %+v", got)
 	}
 }
+
+func TestRolesSupportAgySessions(t *testing.T) {
+	config := filepath.Join(t.TempDir(), "config.json")
+	defHome := t.TempDir()
+	otherHome := t.TempDir()
+	t.Setenv("ANTIGRAVITY_APP_DATA_DIR", defHome)
+
+	a, _, sessions := agentsApp(t)
+	a.restoreRoles(config)
+	agy := sessions[0]
+	a.agents[agy.ID] = agentInfo{agent.Agy, agent.Idle}
+
+	role := "牛顿"
+	if err := a.toolUpdateTerminal(tool.Request{
+		Op:       tool.OpUpdateTerminal,
+		Terminal: uint64(agy.ID),
+		Name:     &role,
+		Sessions: tool.Sessions{Agy: tool.AgentSession{ID: "a1", Home: defHome}},
+	}, shellOf(t, agy)); err != nil {
+		t.Fatal(err)
+	}
+	mine, err := a.toolRoles(tool.Request{
+		Op:       tool.OpRoles,
+		Mine:     true,
+		Sessions: tool.Sessions{Agy: tool.AgentSession{ID: "a1", Home: defHome}},
+	})
+	if err != nil || len(mine) != 1 || mine[0].Name != role || mine[0].Last.Agent != "agy" || mine[0].Last.Resume != "agy --resume a1" {
+		t.Fatalf("agy roles --mine (default home): %+v, %v", mine, err)
+	}
+
+	otherRole := "伽利略"
+	agy2 := sessions[1]
+	a.agents[agy2.ID] = agentInfo{agent.Agy, agent.Idle}
+	if err := a.toolUpdateTerminal(tool.Request{
+		Op:       tool.OpUpdateTerminal,
+		Terminal: uint64(agy2.ID),
+		Name:     &otherRole,
+		Sessions: tool.Sessions{Agy: tool.AgentSession{ID: "a2", Home: otherHome}},
+	}, shellOf(t, agy2)); err != nil {
+		t.Fatal(err)
+	}
+	wantResume := "ANTIGRAVITY_APP_DATA_DIR='" + otherHome + "' agy --resume a2"
+	mine2, err := a.toolRoles(tool.Request{
+		Op:       tool.OpRoles,
+		Mine:     true,
+		Sessions: tool.Sessions{Agy: tool.AgentSession{ID: "a2", Home: otherHome}},
+	})
+	if err != nil || len(mine2) != 1 || mine2[0].Last.Resume != wantResume {
+		t.Fatalf("agy roles --mine (non-default home): %+v, %v (want %q)", mine2, err, wantResume)
+	}
+}

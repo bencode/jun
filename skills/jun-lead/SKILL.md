@@ -1,6 +1,6 @@
 ---
 name: jun-lead
-description: Lead a team of agents in Jun, the terminal workspace - the Claude Code, Codex and Pi agents whose lead is your terminal. Hear when they wait for the user or seem stuck, decide what you can, and bring the user, in Messages, only what they must decide, one message a matter. Use when the user makes you a team's lead, when you lead agents in Jun, and on a [jun-tick] message.
+description: Lead a team of agents in Jun, the terminal workspace - the Claude Code, Codex, Pi and Antigravity CLI (agy) agents whose lead is your terminal. Hear when they wait for the user or seem stuck, decide what you can, and bring the user, in Messages, only what they must decide, one message a matter. Use when the user makes you a team's lead, when you lead agents in Jun, and on a [jun-tick] message.
 ---
 
 # Jun lead
