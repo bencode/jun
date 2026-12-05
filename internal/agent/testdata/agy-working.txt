@@ -1,0 +1,10 @@
+● Running (go test ./internal/agent) (ctrl+o to expand)
+⣻  1/4 steps · Running command... 14s
+  ⎿  ✓ Inspect Jun agent architecture and codebase
+     ● Analyze agy terminal signals and runtime behavior
+     ○ Implement agy support in Jun
+     ○ Run Go tests and vet to verify changes
+────────────────────────────────────────────────────────────────────────────
+>
+────────────────────────────────────────────────────────────────────────────
+esc to cancel                                auto · Gemini 4 Carbon · medium

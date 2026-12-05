@@ -162,6 +162,7 @@ type Sessions struct {
 	Claude AgentSession `json:"claude,omitzero"` // CLAUDE_CODE_SESSION_ID, CLAUDE_CONFIG_DIR
 	Codex  AgentSession `json:"codex,omitzero"`  // CODEX_THREAD_ID, CODEX_HOME
 	Pi     AgentSession `json:"pi,omitzero"`     // PI_SESSION_ID, PI_CODING_AGENT_DIR, PI_SESSION_FILE
+	Agy    AgentSession `json:"agy,omitzero"`    // ANTIGRAVITY_CONVERSATION_ID, ANTIGRAVITY_APP_DATA_DIR
 }
 
 // AgentSession is an agent's session: its id, the agent's directory when
@@ -178,12 +179,13 @@ func SessionsFrom(getenv func(string) string) Sessions {
 		Claude: AgentSession{ID: getenv("CLAUDE_CODE_SESSION_ID"), Home: getenv("CLAUDE_CONFIG_DIR")},
 		Codex:  AgentSession{ID: getenv("CODEX_THREAD_ID"), Home: getenv("CODEX_HOME")},
 		Pi:     AgentSession{ID: getenv("PI_SESSION_ID"), Home: getenv("PI_CODING_AGENT_DIR"), Path: getenv("PI_SESSION_FILE")},
+		Agy:    AgentSession{ID: getenv("ANTIGRAVITY_CONVERSATION_ID"), Home: getenv("ANTIGRAVITY_APP_DATA_DIR")},
 	}
 }
 
 // Of is the agent's session; none when the command runs in none of it.
 func (s Sessions) Of(agent string) AgentSession {
-	return map[string]AgentSession{"claude": s.Claude, "codex": s.Codex, "pi": s.Pi}[agent]
+	return map[string]AgentSession{"claude": s.Claude, "codex": s.Codex, "pi": s.Pi, "agy": s.Agy}[agent]
 }
 
 // DefaultRoleSessions is how many of a role's sessions roles <name> gives,
@@ -322,7 +324,7 @@ type Role struct {
 
 // RoleSession is one of a role's sessions.
 type RoleSession struct {
-	Agent  string    `json:"agent"` // claude, codex or pi
+	Agent  string    `json:"agent"` // claude, codex, pi or agy
 	ID     string    `json:"id"`
 	Home   string    `json:"home,omitempty"` // the agent's directory, when not its default
 	Dir    string    `json:"dir"`
@@ -358,7 +360,7 @@ type Terminal struct {
 	Project string `json:"project"`
 	Dir     string `json:"dir"`
 	Title   string `json:"title"`
-	Agent   string `json:"agent,omitempty"`  // claude, codex or pi
+	Agent   string `json:"agent,omitempty"`  // claude, codex, pi or agy
 	Status  string `json:"status,omitempty"` // waiting, working or idle
 	Self    bool   `json:"self"`             // the caller runs in it
 	// Lead is the terminal of the agent that leads it: the agent that ran

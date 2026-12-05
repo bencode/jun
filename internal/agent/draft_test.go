@@ -41,6 +41,12 @@ func TestHasDraft(t *testing.T) {
 		{"pi empty", Pi, vt("Done.", piRule, "", piRule, "\x1b[0m\x1b[2m~/work/jun (main)\x1b[0m"), false},
 		{"pi working, empty", Pi, vt("── ⠦ Working ──", "", piRule, "\x1b[0m\x1b[2m~/work/jun (main)\x1b[0m"), false},
 		{"pi draft", Pi, vt("Done.", piRule, "hi draft\x1b[0m\x1b[7m \x1b[0m", piRule, "\x1b[0m\x1b[2m~/work/jun (main)\x1b[0m"), true},
+		{"agy empty", Agy, vt("Done.", "", rule, "> ", rule, "? for shortcuts"), false},
+		{"agy placeholder", Agy, vt("", rule, "> \x1b[0m\x1b[2mAsk anything...\x1b[0m", rule, "? for shortcuts"), false},
+		{"agy draft", Agy, vt("", rule, "> fix the parser", rule, "? for shortcuts"), true},
+		{"agy shell mode, empty", Agy, vt("", rule, "! ", rule, "? for shortcuts"), false},
+		{"agy shell mode draft", Agy, vt("", rule, "! git status", rule, "? for shortcuts"), true},
+		{"agy no input box", Agy, vt("Run this command?", "> 1. Yes, allow", "  2. No, deny"), false},
 		{"strings and colors with colons skipped", Claude, vt("\x1b]8;;https://x\x07link\x1b]8;;\x1b\\", rule, "❯ \x1b[0m\x1b[38:2::1:2:3;2mhint\x1b[0m", rule), false},
 	}
 	for _, c := range cases {

@@ -1,0 +1,6 @@
+● Run this command?
+  rm -rf ./tmp-cache
+
+> 1. Yes, allow once
+  2. Yes, always allow for this workspace
+  3. No, deny

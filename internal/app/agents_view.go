@@ -37,7 +37,7 @@ func (a *app) agentsView(c *ui.Context, v *layout.View) {
 		if len(sessions) == 0 {
 			ui.Column(c).Grow(1).FillWidth().AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 				ui.Text(c, a.text("No agents running", "没有正在运行的 agent")).Bold()
-				ui.Text(c, a.text("Start claude, codex or pi in a terminal to see it here.", "在终端里启动 claude、codex 或 pi，就会显示在这里。")).
+				ui.Text(c, a.text("Start claude, codex, pi or agy in a terminal to see it here.", "在终端里启动 claude、codex、pi 或 agy，就会显示在这里。")).
 					TextColor(a.theme.TextMuted)
 			})
 			return
@@ -313,7 +313,7 @@ func (a *app) agentLabel(s *terminal.Session) string {
 }
 
 func agentName(kind agent.Kind) string {
-	return map[agent.Kind]string{agent.Claude: "Claude", agent.Codex: "Codex", agent.Pi: "Pi"}[kind]
+	return map[agent.Kind]string{agent.Claude: "Claude", agent.Codex: "Codex", agent.Pi: "Pi", agent.Agy: "Agy"}[kind]
 }
 
 func (a *app) statusName(status agent.Status) string {

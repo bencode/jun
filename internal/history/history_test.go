@@ -77,18 +77,36 @@ func piEntry(id, parent, role string, content any) m {
 	return m{"type": "message", "id": id, "parentId": parentID, "message": m{"role": role, "content": content}}
 }
 
+func agyUser(text string) m {
+	return m{
+		"source":     "USER_EXPLICIT",
+		"type":       "USER_INPUT",
+		"created_at": "2026-10-30T11:00:00Z",
+		"content":    "<USER_REQUEST>\n" + text + "\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\nnow\n</ADDITIONAL_METADATA>",
+	}
+}
+
+func agyAssistant(text string, tools int) m {
+	calls := make([]m, tools)
+	for i := range calls {
+		calls[i] = m{"name": "run_command"}
+	}
+	return m{"source": "MODEL", "type": "PLANNER_RESPONSE", "content": text, "tool_calls": calls}
+}
+
 // agentHomes points every agent at empty directories of the test's.
-func agentHomes(t *testing.T) (claude, codex, pi string) {
+func agentHomes(t *testing.T) (claude, codex, pi, agy string) {
 	t.Helper()
-	claude, codex, pi = t.TempDir(), t.TempDir(), t.TempDir()
+	claude, codex, pi, agy = t.TempDir(), t.TempDir(), t.TempDir(), t.TempDir()
 	t.Setenv("CLAUDE_CONFIG_DIR", claude)
 	t.Setenv("CODEX_HOME", codex)
 	t.Setenv("PI_CODING_AGENT_SESSION_DIR", pi)
-	return claude, codex, pi
+	t.Setenv("ANTIGRAVITY_APP_DATA_DIR", agy)
+	return claude, codex, pi, agy
 }
 
 func TestListFindsTheDirectoriesSessionsAndHidesOthers(t *testing.T) {
-	claude, codex, pi := agentHomes(t)
+	claude, codex, pi, agy := agentHomes(t)
 	project := "/work/jun"
 	worktree := "/work/jun/priv/worktrees/x"
 	day := time.Date(2026, 10, 30, 12, 0, 0, 0, time.UTC)
@@ -132,6 +150,33 @@ func TestListFindsTheDirectoriesSessionsAndHidesOthers(t *testing.T) {
 	writeLines(t, filepath.Join(pi, piEncode("/work/jun-x")+"--", "2026-10-30T10-00-00-000Z_p2.jsonl"), day,
 		piHeader("p2", "/work/jun-x"), piEntry("b1", "", "user", "Other"))
 
+	writeLines(t, filepath.Join(agy, "history.jsonl"), day,
+		m{"display": "First without id", "workspace": project},
+		m{"display": "Plan agy support", "workspace": worktree, "conversationId": "a1"},
+		m{"display": "/model", "workspace": worktree, "conversationId": "a1", "type": "slash_command"},
+		m{"display": "Untitled agy task", "workspace": project, "conversationId": "a2"},
+		m{"display": "Other project", "workspace": "/work/junk", "conversationId": "a3"},
+		m{"display": "Missing transcript", "workspace": project, "conversationId": "a4"},
+		m{"display": "Empty session", "workspace": project, "conversationId": "a5"},
+		m{"display": "Bad id", "workspace": project, "conversationId": "../escape"})
+	if err := os.MkdirAll(filepath.Join(agy, "annotations"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(agy, "annotations", "a1.pbtxt"), []byte(`title:"Agy \"plan\""`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	agyTranscript := func(id string) string {
+		return filepath.Join(agy, "brain", id, ".system_generated", "logs", "transcript.jsonl")
+	}
+	writeLines(t, agyTranscript("a1"), day.Add(90*time.Minute),
+		agyUser("Plan agy support"),
+		agyAssistant("Done.", 0),
+		agyUser("Ship agy"))
+	writeLines(t, agyTranscript("a2"), day.Add(15*time.Minute),
+		agyUser("Untitled agy task\nwith details"))
+	writeLines(t, agyTranscript("a3"), day, agyUser("Other"))
+	writeLines(t, agyTranscript("a5"), day, m{"source": "SYSTEM", "type": "USER_INPUT", "content": "<SYSTEM_MESSAGE>hi</SYSTEM_MESSAGE>"})
+
 	var s Scanner
 	got, err := s.List([]string{project, "/work/jun/"}, nil)
 	if err != nil {
@@ -141,33 +186,39 @@ func TestListFindsTheDirectoriesSessionsAndHidesOthers(t *testing.T) {
 	for i, session := range got {
 		ids[i] = session.ID
 	}
-	if !slices.Equal(ids, []string{"c1", "x1", "c2", "p1"}) {
+	if !slices.Equal(ids, []string{"c1", "x1", "a1", "c2", "p1", "a2"}) {
 		t.Fatalf("listed %v, want the latest first, others hidden", ids)
 	}
-	c1, x1, c2, p1 := got[0], got[1], got[2], got[3]
+	c1, x1, a1, c2, p1, a2 := got[0], got[1], got[2], got[3], got[4], got[5]
 	if c1.Title != "Sessions plan" || c1.FirstPrompt != "Plan the sessions list" || c1.LastPrompt != "Ship it" || c1.Branch != "main" {
 		t.Fatalf("Claude session read as %+v", c1)
 	}
 	if x1.Agent != "codex" || x1.Title != "Diff review" || x1.FirstPrompt != "Review the diff" || x1.CWD != worktree || x1.Branch != "feat/x" {
 		t.Fatalf("Codex session read as %+v", x1)
 	}
+	if a1.Agent != "agy" || a1.Title != `Agy "plan"` || a1.FirstPrompt != "Plan agy support" || a1.LastPrompt != "Ship agy" || a1.CWD != worktree || a1.Branch != "" {
+		t.Fatalf("Agy session read as %+v", a1)
+	}
 	if p1.Agent != "pi" || p1.Title != "Tree check" || p1.FirstPrompt != "Check the tree" || p1.LastPrompt != "And the docs" || p1.CWD != worktree || p1.Branch != "" {
 		t.Fatalf("Pi session read as %+v", p1)
 	}
-	if c2.Title != "Fix the zoom" {
-		t.Fatalf("an untitled session is titled %q, not by its prompt", c2.Title)
+	if c2.Title != "Fix the zoom" || a2.Title != "Untitled agy task" {
+		t.Fatalf("untitled sessions titled %q and %q, not by prompt", c2.Title, a2.Title)
 	}
 
-	// Read again only as files change.
+	// Read again only as files change; annotation titles still update on unchanged transcripts.
 	writeLines(t, filepath.Join(folder, "c1.jsonl"), day.Add(5*time.Hour),
 		claudeUser(project, "Plan the sessions list", nil), m{"type": "custom-title", "customTitle": "Renamed"})
-	if got, err = s.List([]string{project}, nil); err != nil || got[0].Title != "Renamed" {
-		t.Fatalf("a changed session lists as %+v, %v", got[0], err)
+	if err := os.WriteFile(filepath.Join(agy, "annotations", "a1.pbtxt"), []byte(`title:"Agy renamed"`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got, err = s.List([]string{project}, nil); err != nil || got[0].Title != "Renamed" || got[2].Title != "Agy renamed" {
+		t.Fatalf("changed sessions list as %+v, %v", got, err)
 	}
 }
 
 func TestReadKeepsPromptsAndAnswersAndCountsSteps(t *testing.T) {
-	claude, codex, pi := agentHomes(t)
+	claude, codex, pi, agy := agentHomes(t)
 	day := time.Date(2026, 10, 30, 12, 0, 0, 0, time.UTC)
 	path := filepath.Join(claude, "projects", "-work", "c1.jsonl")
 	writeLines(t, path, day,
@@ -212,10 +263,22 @@ func TestReadKeepsPromptsAndAnswersAndCountsSteps(t *testing.T) {
 	if got, err := Read(Session{Agent: "pi", Path: path}); err != nil || !slices.Equal(got, want) {
 		t.Fatalf("Pi session read as %+v, %v", got, err)
 	}
+
+	path = filepath.Join(agy, "brain", "a1", ".system_generated", "logs", "transcript.jsonl")
+	writeLines(t, path, day,
+		agyUser("Find the bug around </USER_REQUEST>"),
+		m{"source": "SYSTEM", "type": "USER_INPUT", "content": "<SYSTEM_MESSAGE>ignored</SYSTEM_MESSAGE>"},
+		agyAssistant("", 2),
+		agyAssistant("Checking...", 1),
+		agyAssistant("Found it.", 0))
+	want = []Message{{User: true, Text: "Find the bug around </USER_REQUEST>"}, {Text: "Checking...", Steps: 2}, {Text: "Found it.", Steps: 1}}
+	if got, err := Read(Session{Agent: "agy", Path: path}); err != nil || !slices.Equal(got, want) {
+		t.Fatalf("Agy session read as %+v, %v", got, err)
+	}
 }
 
 func TestListReadsEveryClaudeHomeOnce(t *testing.T) {
-	claude, _, _ := agentHomes(t)
+	claude, _, _, _ := agentHomes(t)
 	other := t.TempDir()
 	project := "/work/jun"
 	day := time.Date(2026, 10, 30, 12, 0, 0, 0, time.UTC)
@@ -236,7 +299,7 @@ func TestListReadsEveryClaudeHomeOnce(t *testing.T) {
 }
 
 func TestResumeCommandTakesOnlyPlainIDsAndTheSessionsHomeOrItsCommand(t *testing.T) {
-	claude, _, _ := agentHomes(t)
+	claude, _, _, agy := agentHomes(t)
 	at := func(home string) string { return filepath.Join(home, "projects", "-work", "16f0057a-2970.jsonl") }
 	if got, err := ResumeCommand(Session{Agent: "claude", ID: "16f0057a-2970", Path: at(claude)}, nil); err != nil || got != "claude --resume 16f0057a-2970" {
 		t.Fatalf("Claude resumes from its default home with %q, %v", got, err)
@@ -265,9 +328,28 @@ func TestResumeCommandTakesOnlyPlainIDsAndTheSessionsHomeOrItsCommand(t *testing
 	if got, err := ResumeCommand(Session{Agent: "pi", ID: "01a19f58-8974", Path: file}, nil); err != nil || got != want {
 		t.Fatalf("Pi resumes with %q, %v", got, err)
 	}
+	agyAt := func(home string) string {
+		return filepath.Join(home, "brain", "16f0057a-2970", ".system_generated", "logs", "transcript.jsonl")
+	}
+	if got, err := ResumeCommand(Session{Agent: "agy", ID: "16f0057a-2970", Path: agyAt(agy)}, nil); err != nil || got != "agy --resume 16f0057a-2970" {
+		t.Fatalf("Agy resumes from its default home with %q, %v", got, err)
+	}
+	if got, err := ResumeCommand(Session{Agent: "agy", ID: "16f0057a-2970", Home: agy}, nil); err != nil || got != "agy --resume 16f0057a-2970" {
+		t.Fatalf("Agy resumes from its default home given with %q, %v", got, err)
+	}
+	wantAgy := "ANTIGRAVITY_APP_DATA_DIR='" + strings.ReplaceAll(other, "'", `'\''`) + "' agy --resume 16f0057a-2970"
+	if got, err := ResumeCommand(Session{Agent: "agy", ID: "16f0057a-2970", Path: agyAt(other)}, nil); err != nil || got != wantAgy {
+		t.Fatalf("Agy resumes from another home with %q, %v", got, err)
+	}
+	if got, err := ResumeCommand(Session{Agent: "agy", ID: "16f0057a-2970", Home: other}, nil); err != nil || got != wantAgy {
+		t.Fatalf("Agy resumes from another home given with %q, %v", got, err)
+	}
 	for _, id := range []string{"", "x; rm -rf ~", "$(id)", "-h"} {
 		if _, err := ResumeCommand(Session{Agent: "claude", ID: id}, nil); err == nil {
 			t.Fatalf("ID %q was taken", id)
+		}
+		if _, err := ResumeCommand(Session{Agent: "agy", ID: id}, nil); err == nil {
+			t.Fatalf("agy ID %q was taken", id)
 		}
 	}
 }

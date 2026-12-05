@@ -1,6 +1,6 @@
 // Package history reads the sessions coding agents (Claude Code, Codex,
-// Pi) keep on disk: which there are for some directories, and what was
-// said.
+// Pi, Antigravity CLI) keep on disk: which there are for some directories,
+// and what was said.
 package history
 
 import (
@@ -22,7 +22,7 @@ import (
 
 // Session is one agent session, as its file tells at its start and end.
 type Session struct {
-	Agent       string // a kind's name: "claude", "codex" or "pi"
+	Agent       string // a kind's name: "claude", "codex", "pi" or "agy"
 	ID          string
 	Path        string // the session's file
 	Home        string // the agent's directory it is in, when known without Path
@@ -57,7 +57,7 @@ type kind struct {
 	resume func(s Session, commands map[string]string) string
 }
 
-var kinds = []kind{claudeKind, codexKind, piKind}
+var kinds = []kind{claudeKind, codexKind, piKind, agyKind}
 
 func kindOf(agent string) (kind, bool) {
 	i := slices.IndexFunc(kinds, func(k kind) bool { return k.name == agent })

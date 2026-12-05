@@ -1,6 +1,6 @@
 ---
 name: jun-tools
-description: Work with the other agents and terminals of Jun, the terminal workspace, through "$JUN_BIN" tool. List Jun's terminals and the status of the Claude Code, Codex and Pi agents in them; read a terminal's screen; send a message to another agent; tell the user something; show the user a terminal, a file or a branch's changes; run a command in a new terminal; run one on a schedule; read a review the user points to. Use for tasks involving another agent or terminal in Jun, including diagnosing missing JUN_* variables.
+description: Work with the other agents and terminals of Jun, the terminal workspace, through "$JUN_BIN" tool. List Jun's terminals and the status of the Claude Code, Codex, Pi and Antigravity CLI (agy) agents in them; read a terminal's screen; send a message to another agent; tell the user something; show the user a terminal, a file or a branch's changes; run a command in a new terminal; run one on a schedule; read a review the user points to. Use for tasks involving another agent or terminal in Jun, including diagnosing missing JUN_* variables.
 ---
 
 # Jun tools
@@ -12,7 +12,7 @@ Jun runs agents in terminals. `jun tool` lets a program in one of them see the o
 - Jun sets `JUN_API`, `JUN_BIN` and `JUN_TERMINAL` in each of its terminals. Commands need `JUN_API` and `JUN_BIN` in their execution environment.
 - Always run `"$JUN_BIN" tool …`, which works whatever `PATH` says.
 - `"$JUN_BIN" tool help` is the full reference. Read it when an option or output is unclear, rather than guessing.
-- In Codex's sandbox, the socket is blocked (`connect: operation not permitted`): ask to run the command outside the sandbox. Claude Code and Pi reach it.
+- In Codex's and Antigravity CLI's (`agy`) default sandboxes, the socket is blocked (`connect: operation not permitted`): ask to run the command outside the sandbox (in `agy`, run with `BypassSandbox: true`). Claude Code and Pi reach it.
 - Exit status: 0 done, 1 refused or Jun unreachable (the reason is on standard error), 2 usage error.
 
 ### When the variables are missing
@@ -38,7 +38,7 @@ When a command fails, its error says what to do next: follow it.
 
 | Command | Does |
 |---|---|
-| `terminals` | Jun's terminals as JSON: `id`, `name`, `project`, `dir`, `title`, `agent` (`claude`, `codex`, `pi`), `status`, `self`, `lead`, `timer` |
+| `terminals` | Jun's terminals as JSON: `id`, `name`, `project`, `dir`, `title`, `agent` (`claude`, `codex`, `pi`, `agy`), `status`, `self`, `lead`, `timer` |
 | `terminals update <id> --name <name>` | Names that terminal, for the user and agents to call it by; `--name ''` drops the name. Naming your own terminal gives the role of that name your session |
 | `roles` / `roles --mine` / `roles <name> [--limit <n>]` | The roles as JSON: `name`, `lead`, `open`, `terminal`, `count`, `last` / the role of your session / that role with its latest `sessions`, 20 unless `--limit` says |
 | `roles --team <name>` / `roles --open` | That role, then the roles reporting to it / the open roles no running terminal has, leads first |
@@ -90,7 +90,7 @@ Ids are terminal ids, the same for every command. They last while Jun runs. Goal
 
 **Find an agent.** Run `terminals` and pick by `name`, `project`, `dir`, `title` and `agent`. `self: true` is your own terminal. When the user calls an agent by name, as in "what is Euler doing?" or "hand this to Euler", find the terminal with that `name`, then use its `id`: the other commands take ids only. The agents it leads are those whose `lead` is its `id`.
 
-**Name yourself.** A name is a role: it lasts, and the sessions that took it are its memory. When you name your own terminal, Jun records your session as the role's, from the variable your agent gives your commands (`CLAUDE_CODE_SESSION_ID`, `CODEX_THREAD_ID` or `PI_SESSION_ID`). When the user or your lead asks you to name yourself:
+**Name yourself.** A name is a role: it lasts, and the sessions that took it are its memory. When you name your own terminal, Jun records your session as the role's, from the variable your agent gives your commands (`CLAUDE_CODE_SESSION_ID`, `CODEX_THREAD_ID`, `PI_SESSION_ID` or `ANTIGRAVITY_CONVERSATION_ID`). When the user or your lead asks you to name yourself:
 
 1. `roles --mine`. A role there is yours, as when your session was resumed: take its name back. When it has a `lead` and a terminal in `terminals` has that name, `join` it.
 2. Otherwise `roles` and `terminals` show the names taken. Pick one that is neither, from the theme you were given if any.
@@ -119,6 +119,7 @@ id=$("$JUN_BIN" tool run --project web claude)
 | `claude` | `~/.claude` | `projects/*/<id>.jsonl` |
 | `codex` | `~/.codex` | `sessions/*/*/*/rollout-*-<id>.jsonl` |
 | `pi` | `~/.pi/agent` | `sessions/*/*_<id>.jsonl` |
+| `agy` | `~/.gemini/antigravity-cli` | `brain/<id>/.system_generated/logs/transcript.jsonl` |
 
 Read the end of the latest: its last prompts and replies say what the role was doing. Sessions can be long and a role can have many: do not read whole files or every session. Go further back only for something you look for, choosing by `dir` and `at` with a larger `--limit`.
 

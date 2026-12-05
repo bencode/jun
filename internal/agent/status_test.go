@@ -41,6 +41,18 @@ func TestDetectStatus(t *testing.T) {
 		{"pi working loader", Pi, "π - project", " ⠹ Working (esc to interrupt)\n───\n\n───", Working},
 		{"pi ignores claude signals", Pi, "◐ custom", "❯ 1. Example", Idle},
 		{"pi loader scrolled out of the tail", Pi, "π - project", "⠹ Working\n" + strings.Repeat("completed\n", 31), Idle},
+		{"agy working footer and spinner", Agy, "agy", fixture(t, "agy-working.txt"), Working},
+		{"agy working inline cancel hint", Agy, "agy", "Running tool (Enter/Esc to cancel)\n───\n>\n───", Working},
+		{"agy working custom title spinner", Agy, "⠹ jun", "", Working},
+		{"agy idle prompt", Agy, "agy", fixture(t, "agy-idle.txt"), Idle},
+		{"agy waiting command confirmation", Agy, "agy", fixture(t, "agy-waiting-confirm.txt"), Waiting},
+		{"agy waiting trust dialog", Agy, "agy", "Trust this folder?\n> 1. Yes, proceed\n  2. No, deny", Waiting},
+		{"agy waiting ask_question", Agy, "agy", fixture(t, "agy-waiting-question.txt"), Waiting},
+		{"agy waiting beats working spinner mid-turn", Agy, "⠹ jun", fixture(t, "agy-waiting-confirm.txt"), Waiting},
+		{"agy waiting framed confirm beats working footer", Agy, "agy", "───\nRun this command?\n> 1. Yes, allow\n  2. No, deny\n───\nesc to cancel", Waiting},
+		{"agy working ignores resolved confirm in scrollback", Agy, "agy", fixture(t, "agy-waiting-confirm.txt") + "\n" + fixture(t, "agy-working.txt"), Working},
+		{"agy idle ignores markdown quote in scrollback", Agy, "agy", "Do you want to proceed?\n> 1. Yes, allow\n───\n>\n───\n? for shortcuts", Idle},
+		{"agy idle ignores spinner and cancel prose in scrollback", Agy, "agy", "⠹ Working\nesc to cancel\n───\n>\n───\n? for shortcuts", Idle},
 	}
 	for _, c := range cases {
 		if got := DetectStatus(c.kind, c.title, c.screen); got != c.want {

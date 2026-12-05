@@ -49,7 +49,7 @@ type DiffRef struct {
 
 // SessionRef is an agent session a transcript view shows.
 type SessionRef struct {
-	Agent string `json:"agent"` // history's name of the agent: "claude" or "codex"
+	Agent string `json:"agent"` // history's name of the agent: "claude", "codex", "pi" or "agy"
 	ID    string `json:"id"`
 	Path  string `json:"path"` // the session's file, absolute
 }

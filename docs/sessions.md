@@ -1,6 +1,6 @@
 # Sessions
 
-**Sessions**, the side bar's first tab, lists the project's Claude Code, Codex and Pi sessions. Open one to read it, or resume it in a terminal.
+**Sessions**, the side bar's first tab, lists the project's Claude Code, Codex, Pi and Antigravity CLI (`agy`) sessions. Open one to read it, or resume it in a terminal.
 
 ## Which sessions
 
@@ -10,6 +10,7 @@
   - An app opened from the Dock does not see variables that a shell or a launcher sets. Set `claude.configDirs` when Claude Code keeps its sessions elsewhere.
 - **Codex**: read from `CODEX_HOME`, else `~/.codex`.
 - **Pi**: read from `PI_CODING_AGENT_SESSION_DIR`, else `sessions` in `PI_CODING_AGENT_DIR`, else `~/.pi/agent/sessions`.
+- **Antigravity CLI (`agy`)**: read from `ANTIGRAVITY_APP_DATA_DIR`, else `~/.gemini/antigravity-cli` (`history.jsonl`, `annotations/<id>.pbtxt` and `brain/<id>/.system_generated/logs/transcript.jsonl`). Single-turn sessions whose first `history.jsonl` entry omits `conversationId` appear once a follow-up prompt records it.
 - **Left out**: subagents' sessions, and sessions in which nothing was asked.
 - **Reading**: Jun reads only the start and end of each session's file, and reads a file again only when it changes.
   - The list is read again when it is older than 30 seconds, or when the project's worktrees change.
@@ -22,7 +23,7 @@
 
 | Part | Shows |
 |---|---|
-| Icon | the agent's own mark: Claude Code, Codex or Pi |
+| Icon | the agent's own mark: Claude Code, Codex, Pi or Antigravity CLI |
 | First line | the session's title: the agent's, else the first prompt's first line |
 | Second line | `subdirectory · branch · time · duration` |
 | Tooltip | the last prompt's first line, the session's ID, its directory |
@@ -50,8 +51,8 @@
 
 - **Resume**, in the session tab's header or a session's context menu:
   - opens a terminal in the session's directory;
-  - runs `claude --resume <id>`, `codex resume <id>` or `pi --session <file>` there.
-- **Claude Code sessions from another folder** resume with `CLAUDE_CONFIG_DIR` set to that folder, such as `CLAUDE_CONFIG_DIR='…' claude --resume <id>`. The default folder needs no prefix.
+  - runs `claude --resume <id>`, `codex resume <id>`, `pi --session <file>` or `agy --resume <id>` there.
+- **Sessions from another folder** resume with `CLAUDE_CONFIG_DIR` (for Claude Code) or `ANTIGRAVITY_APP_DATA_DIR` (for Antigravity CLI) set to that folder, such as `CLAUDE_CONFIG_DIR='…' claude --resume <id>` or `ANTIGRAVITY_APP_DATA_DIR='…' agy --resume <id>`. The default folder needs no prefix.
 - **A folder with a `command`** in `claude.configDirs` resumes its sessions with that command, such as `reclaude --resume <id>`: see [Settings](settings.md#keys).
 - **Copy Session ID**, in the header or the context menu, copies the session's ID.
 - **A directory that no longer exists** cannot be resumed, and Jun says why.

@@ -6,7 +6,7 @@ Programs in Jun's terminals, agents above all, can ask the Jun that runs them ab
 
 ## As a skill
 
-Two skills build on these tools, in the [Agent Skills](https://agentskills.io) format, which Claude Code, Codex and Pi read:
+Two skills build on these tools, in the [Agent Skills](https://agentskills.io) format, which Claude Code, Codex, Pi and Antigravity CLI read:
 
 - [`jun-tools`](../skills/jun-tools/SKILL.md) teaches an agent the tools: when to use them, the common work, and the pitfalls.
 - [`jun-lead`](../skills/jun-lead/SKILL.md) makes an agent a team's lead: it hears when the agents it leads wait for you or seem stuck, decides what it can, and brings you the rest in Messages, one message a matter.
@@ -17,7 +17,7 @@ Install them for your user with the [skills](https://github.com/vercel-labs/skil
 npx skills add bencode/jun -g
 ```
 
-Or copy the folders in `skills/` to `~/.claude/skills/` for Claude Code (`$CLAUDE_CONFIG_DIR/skills/` when that is set), or to `~/.agents/skills/` for Codex and Pi.
+Or copy the folders in `skills/` to `~/.claude/skills/` for Claude Code (`$CLAUDE_CONFIG_DIR/skills/` when that is set), or to `~/.agents/skills/` for Codex, Pi and Antigravity CLI.
 
 ## Commands
 
@@ -75,7 +75,7 @@ Run them as `"$JUN_BIN" tool …`, which works whatever `PATH` and aliases say.
 | `project` | The project the terminal belongs to |
 | `dir` | Its shell's directory |
 | `title` | Its title, as the Agents view or its tab shows it |
-| `agent` | `claude`, `codex` or `pi`, when one runs in it; absent otherwise |
+| `agent` | `claude`, `codex`, `pi` or `agy`, when one runs in it; absent otherwise |
 | `status` | `waiting`, `working` or `idle`, as the [Agents](agents-view.md) view shows it; with `agent` only |
 | `self` | `true` for the terminal the caller runs in |
 | `lead` | The terminal of the agent that [leads](#join-and-leave) it, when one does |
@@ -96,7 +96,7 @@ Terminals with closed tabs are listed too: their shells keep running. Terminals 
 
 #### Roles
 
-A name is a role: an entity that lasts, and the sessions that took it are its memory. When an agent names its own terminal, Jun records the agent's session as the role's: Claude Code, Codex and Pi give their commands its id, in `CLAUDE_CODE_SESSION_ID`, `CODEX_THREAD_ID` and `PI_SESSION_ID`, and `jun tool` sends it along, with the agent's directory when another than its default (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `PI_CODING_AGENT_DIR`) and Pi's session file (`PI_SESSION_FILE`). A name given to another agent's terminal records no session.
+A name is a role: an entity that lasts, and the sessions that took it are its memory. When an agent names its own terminal, Jun records the agent's session as the role's: Claude Code, Codex, Pi and Antigravity CLI give their commands its id, in `CLAUDE_CODE_SESSION_ID`, `CODEX_THREAD_ID`, `PI_SESSION_ID` and `ANTIGRAVITY_CONVERSATION_ID`, and `jun tool` sends it along, with the agent's directory when another than its default (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `PI_CODING_AGENT_DIR`, `ANTIGRAVITY_APP_DATA_DIR`) and Pi's session file (`PI_SESSION_FILE`). A name given to another agent's terminal records no session.
 
 - **Kept** by Jun beside its configuration, read and changed only through `jun tool`. A role lasts while it has a session, across Jun's runs.
 - **Renamed**, the agent's session moves to the new role; `--name ''` takes it out. A role with no session left goes, and its name with it.
@@ -402,8 +402,9 @@ The commands connect to a Unix socket, which some agents' sandboxes block:
 | Claude Code | Reached, with the sandbox's defaults |
 | Codex | Blocked in `read-only` and `workspace-write` (`connect: operation not permitted`). Approve running the command outside the sandbox, or allow commands network access in `~/.codex/config.toml`: `network_access = true` under `[sandbox_workspace_write]`. |
 | Pi | Reached: Pi runs commands without a sandbox |
+| Antigravity CLI (`agy`) | Blocked in its default sandbox (`connect: operation not permitted`). Approve running the command outside the sandbox. |
 
-Checked with Claude Code 2.1.318, Codex 0.166.0 and Pi 1.5.0.
+Checked with Claude Code 2.1.318, Codex 0.166.0, Pi 1.5.0 and Antigravity CLI 1.5.23.
 
 ## A directory named tool
 

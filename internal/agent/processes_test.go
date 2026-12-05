@@ -10,11 +10,14 @@ func TestParseForeground(t *testing.T) {
 69910 69910 69910 ttys002  /Users/me/.local/bin/claude
 12847 12847 12847 ttys000  codex
 73453 73453 73453 ttys021  pi
+24312 24312 24312 ttys139  agy
+19843 19843 19843 ttys140  /Users/me/.local/bin/agy
 70001 70001 70001 ttys009  -zsh
 80002 80001 80001 ttys011  codex
  3001  3001     0 ??       claude
+19850 19843 19850 ??       /Users/me/.local/bin/agy
 `
-	want := map[string]Kind{"ttys002": Claude, "ttys000": Codex, "ttys021": Pi}
+	want := map[string]Kind{"ttys002": Claude, "ttys000": Codex, "ttys021": Pi, "ttys139": Agy, "ttys140": Agy}
 	if got := ParseForeground(output); !maps.Equal(got, want) {
 		t.Fatalf("got %v, want %v", got, want)
 	}

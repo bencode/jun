@@ -4,7 +4,7 @@ The **Agents** view, in Global, shows every coding agent running in Jun's termin
 
 ## Which agents
 
-- Claude Code (`claude`), Codex (`codex`) and Pi (`pi`).
+- Claude Code (`claude`), Codex (`codex`), Pi (`pi`) and Antigravity CLI (`agy`).
 - Jun recognizes an agent by its terminal's foreground process, which it checks every second.
 - Jun reads an agent's status from the terminal's title and screen. These are heuristics, and a new version of an agent may show something they miss.
 

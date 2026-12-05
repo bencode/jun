@@ -19,6 +19,8 @@ func HasDraft(kind Kind, vt []byte) bool {
 		return codexDraft(lines)
 	case Claude:
 		return boxDraft(lines, "❯!") // its prompt, ! in shell mode
+	case Agy:
+		return boxDraft(lines, ">!") // its prompt, ! in shell mode
 	default:
 		return boxDraft(lines, "")
 	}
