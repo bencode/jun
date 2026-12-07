@@ -1,6 +1,7 @@
 package app
 
 import (
+	"bytes"
 	"cmp"
 	"fmt"
 	"log"
@@ -22,9 +23,10 @@ type agentInfo struct {
 
 // agentJob is what a poll reads, gathered on the UI thread.
 type agentJob struct {
-	pids    map[terminal.ID]int
-	ttys    map[terminal.ID]string
-	sources map[terminal.ID]*ghostty.Terminal
+	pids     map[terminal.ID]int
+	ttys     map[terminal.ID]string
+	sources  map[terminal.ID]*ghostty.Terminal
+	statuses map[terminal.ID]agent.Status // the agents' as the last poll read them
 }
 
 const agentPollInterval = time.Second
@@ -53,7 +55,10 @@ func (a *app) startAgentPoller(stop <-chan struct{}) {
 
 func (a *app) agentJob() agentJob {
 	job := agentJob{pids: map[terminal.ID]int{}, ttys: map[terminal.ID]string{},
-		sources: map[terminal.ID]*ghostty.Terminal{}}
+		sources: map[terminal.ID]*ghostty.Terminal{}, statuses: map[terminal.ID]agent.Status{}}
+	for id, info := range a.agents {
+		job.statuses[id] = info.Status
+	}
 	for _, session := range a.terminals.All() {
 		select {
 		case <-session.Terminal.Done():
@@ -107,11 +112,31 @@ func readAgents(job agentJob) (map[terminal.ID]string, map[terminal.ID]agentInfo
 	agents := map[terminal.ID]agentInfo{}
 	for id, tty := range ttys {
 		if kind, ok := foreground[tty]; ok {
-			source := job.sources[id]
-			agents[id] = agentInfo{kind, agent.DetectStatus(kind, source.Title(), source.Text())}
+			agents[id] = agentInfo{kind, readStatus(kind, job.sources[id], job.statuses[id])}
 		}
 	}
 	return ttys, agents, nil
+}
+
+// readStatus reads an agent's status from its terminal. Agents draw each
+// frame in a synchronized update (mode 2026), for terminals to show it
+// whole, as Jun's views do: a status read in one, off a frame half drawn,
+// is not taken, and the agent keeps the one it had, was.
+func readStatus(kind agent.Kind, source *ghostty.Terminal, was agent.Status) agent.Status {
+	status := agent.DetectStatus(kind, source.Title(), source.Text())
+	if was != "" && status != was && synchronizing(source) {
+		return was
+	}
+	return status
+}
+
+// synchronizing tells whether the program in the terminal holds a
+// synchronized update, as its snapshot sets the mode. Read after the text,
+// it still sees an update the text was read in, unless one that ended in
+// between; the snapshot holds the scrollback, so it is read on a change
+// only.
+func synchronizing(source *ghostty.Terminal) bool {
+	return bytes.Contains(source.Snapshot(), []byte("\x1b[?2026h"))
 }
 
 var statusOrder = map[agent.Status]int{agent.Waiting: 0, agent.Working: 1, agent.Idle: 2}

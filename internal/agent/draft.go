@@ -11,41 +11,57 @@ import (
 // and not submitted, as its screen shows it: vt is the terminal's snapshot,
 // its text with their styles. Agents show the hints in an empty input, such
 // as a placeholder or a suggested prompt, dim; the user's text is not.
+// Antigravity CLI shows them in a color instead, and the user's text in the
+// terminal's own.
 func HasDraft(kind Kind, vt []byte) bool {
-	lines := strings.Split(strings.TrimRightFunc(undimmed(vt), unicode.IsSpace), "\n")
-	lines = lines[max(0, len(lines)-tailLines):]
+	shown := strings.Split(typedText(vt, false), "\n")
+	typed := strings.Split(typedText(vt, kind == Agy), "\n") // the same rows
+	end := len(shown)
+	for end > 0 && strings.TrimSpace(shown[end-1]) == "" {
+		end--
+	}
+	shown, typed = shown[max(0, end-tailLines):end], typed[max(0, end-tailLines):end]
 	switch kind {
 	case Codex:
-		return codexDraft(lines)
+		return codexDraft(typed)
 	case Claude:
-		return boxDraft(lines, "❯!") // its prompt, ! in shell mode
+		return boxDraft(shown, typed, "❯!", false) // its prompt, ! in shell mode
 	case Agy:
-		return boxDraft(lines, ">!") // its prompt, ! in shell mode
+		// Its prompt, ! in shell mode; its background tasks show in a box
+		// of their own under the input.
+		return boxDraft(shown, typed, ">!", true)
 	default:
-		return boxDraft(lines, "")
+		return boxDraft(shown, typed, "", false)
 	}
 }
 
-// boxDraft reads the input Claude Code and Pi show between the last two
-// rules on the screen, past the prompt the box starts with, if one of
-// prompts.
-func boxDraft(lines []string, prompts string) bool {
+// boxDraft reads the input agents show in a box between two rules, past the
+// prompt the box starts with, if one of prompts: shown is the screen's
+// lines, typed the same with the hints left out. The input is the last box
+// on the screen, or, when other boxes may sit under it, the last that starts
+// with a prompt as shown.
+func boxDraft(shown, typed []string, prompts string, under bool) bool {
 	bottom := -1
-	for i := len(lines) - 1; i >= 0; i-- {
-		if !strings.HasPrefix(strings.TrimSpace(lines[i]), "──") {
+	for i := len(shown) - 1; i >= 0; i-- {
+		if !strings.HasPrefix(strings.TrimSpace(shown[i]), "──") {
 			continue
 		}
-		if bottom < 0 {
-			bottom = i
-			continue
+		if bottom >= 0 && (!under || startsWithAny(shown[i+1], prompts)) {
+			input := strings.TrimSpace(strings.Join(typed[i+1:bottom], "\n"))
+			if startsWithAny(input, prompts) {
+				_, n := utf8.DecodeRuneInString(input)
+				input = strings.TrimSpace(input[n:])
+			}
+			return input != ""
 		}
-		input := strings.TrimSpace(strings.Join(lines[i+1:bottom], "\n"))
-		if r, n := utf8.DecodeRuneInString(input); n > 0 && strings.ContainsRune(prompts, r) {
-			input = strings.TrimSpace(input[n:])
-		}
-		return input != ""
+		bottom = i
 	}
 	return false
+}
+
+func startsWithAny(line, runes string) bool {
+	r, n := utf8.DecodeRuneInString(strings.TrimSpace(line))
+	return n > 0 && strings.ContainsRune(runes, r)
 }
 
 // codexDraft reads Codex's input, the last line that starts with its ›: a
@@ -59,11 +75,12 @@ func codexDraft(lines []string) bool {
 	return false
 }
 
-// undimmed turns a VT snapshot into its text, a line each row, with dim
-// text as blanks.
-func undimmed(vt []byte) string {
+// typedText turns a VT snapshot into its text, a line each row, with dim
+// text as blanks, and with colorHints text in a foreground color of its
+// own too.
+func typedText(vt []byte, colorHints bool) string {
 	var b strings.Builder
-	dim := false
+	var style textStyle
 	for i := 0; i < len(vt); {
 		c := vt[i]
 		switch {
@@ -71,7 +88,7 @@ func undimmed(vt []byte) string {
 			var params string
 			i, params = escape(vt, i)
 			if params != "" {
-				dim = sgrDim(params, dim)
+				style = sgrStyle(params, style)
 			}
 		case c == '\n':
 			b.WriteByte('\n')
@@ -81,7 +98,7 @@ func undimmed(vt []byte) string {
 		default:
 			r, n := utf8.DecodeRune(vt[i:])
 			i += n
-			if dim {
+			if style.dim || colorHints && style.color {
 				r = ' '
 			}
 			b.WriteRune(r)
@@ -128,20 +145,33 @@ func escape(vt []byte, i int) (int, string) {
 	}
 }
 
-// sgrDim is whether text is dim after the SGR parameters, dim before them.
-func sgrDim(params string, dim bool) bool {
+// textStyle is what of the style of text tells a hint: dim, or in a
+// foreground color rather than the terminal's own.
+type textStyle struct{ dim, color bool }
+
+// sgrStyle is the style of text after the SGR parameters, style before them.
+func sgrStyle(params string, style textStyle) textStyle {
 	fields := strings.Split(params, ";")
 	for k := 0; k < len(fields); k++ {
 		code, err := strconv.Atoi(strings.SplitN(fields[k], ":", 2)[0])
 		if err != nil {
 			code = 0
 		}
-		switch code {
-		case 0, 22:
-			dim = false
-		case 2:
-			dim = true
-		case 38, 48, 58: // a color, its parameters after it unless given with colons
+		switch {
+		case code == 0:
+			style = textStyle{}
+		case code == 22:
+			style.dim = false
+		case code == 2:
+			style.dim = true
+		case code == 39:
+			style.color = false
+		case code >= 30 && code <= 37 || code >= 90 && code <= 97:
+			style.color = true
+		case code == 38 || code == 48 || code == 58: // a color, its parameters after it unless given with colons
+			if code == 38 {
+				style.color = true
+			}
 			if strings.Contains(fields[k], ":") || k+1 >= len(fields) {
 				continue
 			}
@@ -152,5 +182,5 @@ func sgrDim(params string, dim bool) bool {
 			}
 		}
 	}
-	return dim
+	return style
 }

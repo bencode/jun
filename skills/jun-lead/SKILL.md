@@ -49,7 +49,7 @@ Two loops tell you, each with a script beside this file. Give the folder of this
 "$JUN_BIN" tool loop 10m "bash '<skill>/scripts/stuck.sh' $JUN_TERMINAL"
 ```
 
-- **`watch.sh`** tells you as a member starts waiting for the user, stops waiting, or goes while it works. It starts by telling of those already waiting. The loop starts it again when the watch ends.
+- **`watch.sh`** tells you as a member starts waiting for the user, stops waiting, or goes while it works: in one line, what changed since it last told you, as each member is then, so that a member that waited and was answered meanwhile is no news. It starts by telling of those already waiting. The loop starts it again when the watch ends.
 - **`stuck.sh`** tells you of a member whose screen has not moved in 10 minutes while it works, once for that screen. It compares the screen without its last lines and without digits, where the spinner, timers and status bar change on their own, and spends no tokens otherwise.
 
 Loops last until Jun quits or you cancel them: start them again after Jun restarts, as ids change. When the user says stop, or your team is gone, cancel them.

@@ -47,11 +47,18 @@ func TestHasDraft(t *testing.T) {
 		{"agy shell mode, empty", Agy, vt("", rule, "! ", rule, "? for shortcuts"), false},
 		{"agy shell mode draft", Agy, vt("", rule, "! git status", rule, "? for shortcuts"), true},
 		{"agy no input box", Agy, vt("Run this command?", "> 1. Yes, allow", "  2. No, deny"), false},
+		// What agy 1.5.25 shows, its hints in a color, the user's text in
+		// the terminal's own.
+		{"agy placeholder in a color", Agy, []byte(fixture(t, "agy-placeholder.vt")), false},
+		{"agy shell mode draft", Agy, []byte(fixture(t, "agy-shell-draft.vt")), true},
+		{"agy pasted draft with a file", Agy, []byte(fixture(t, "agy-pasted-draft.vt")), true},
+		{"agy placeholder over a background task", Agy, []byte(fixture(t, "agy-tasks-placeholder.vt")), false},
+		{"agy draft over a background task", Agy, []byte(fixture(t, "agy-tasks-draft.vt")), true},
 		{"strings and colors with colons skipped", Claude, vt("\x1b]8;;https://x\x07link\x1b]8;;\x1b\\", rule, "❯ \x1b[0m\x1b[38:2::1:2:3;2mhint\x1b[0m", rule), false},
 	}
 	for _, c := range cases {
 		if got := HasDraft(c.kind, c.screen); got != c.want {
-			t.Errorf("%s: %v, want %v\n%s", c.name, got, c.want, undimmed(c.screen))
+			t.Errorf("%s: %v, want %v\n%s", c.name, got, c.want, typedText(c.screen, c.kind == Agy))
 		}
 	}
 }
