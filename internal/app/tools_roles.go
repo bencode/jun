@@ -2,6 +2,7 @@ package app
 
 import (
 	"cmp"
+	"errors"
 	"fmt"
 	"log"
 	"path/filepath"
@@ -10,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/bencode/jun/internal/agent"
 	"github.com/bencode/jun/internal/history"
 	"github.com/bencode/jun/internal/roles"
 	"github.com/bencode/jun/internal/terminal"
@@ -44,17 +46,32 @@ func (a *app) setRoles(next roles.Book) error {
 	return nil
 }
 
-// ownSession is the session of the agent in s, when s is the caller's
-// terminal and its variables name one: an agent naming itself gives its
-// role that session.
-func (a *app) ownSession(s *terminal.Session, req tool.Request, callers []int) (roles.Session, bool, error) {
+// agentSession is the session of the agent in s, for a name given s to
+// make the session the role's: from the caller's variables when s is the
+// caller's terminal, else as Jun finds it from outside the agent. A name
+// given another's agent is refused when Jun finds no session: a role
+// missing its session, or given another's, is not one to bring back.
+// None for a terminal no agent runs in, or an agent naming itself with no
+// variable.
+func (a *app) agentSession(s *terminal.Session, req tool.Request, callers []int) (roles.Session, bool, error) {
 	info, running := a.agents[s.ID]
-	if caller, err := a.toolCaller(callers, req.Caller); err != nil || caller != s.ID || !running {
+	if !running {
 		return roles.Session{}, false, nil
 	}
 	kind := string(info.Kind)
 	own := req.Sessions.Of(kind)
-	if own.ID == "" {
+	if caller, err := a.toolCaller(callers, req.Caller); err != nil || caller != s.ID {
+		found, err := a.findSession(info.Kind, a.ttys[s.ID])
+		switch {
+		case errors.Is(err, agent.ErrUnknowable):
+			return roles.Session{}, false, fmt.Errorf("Jun cannot tell the session of terminal %d's %s from outside it: have it name itself", s.ID, kind)
+		case errors.Is(err, agent.ErrNoSession):
+			return roles.Session{}, false, fmt.Errorf("terminal %d's %s has no session yet: name it after its first message", s.ID, kind)
+		case err != nil:
+			return roles.Session{}, false, fmt.Errorf("the session of terminal %d's %s not found: %w; have it name itself", s.ID, kind, err)
+		}
+		own = tool.AgentSession{ID: found.ID, Home: found.Home}
+	} else if own.ID == "" {
 		return roles.Session{}, false, nil
 	}
 	if !history.ValidID(own.ID) {

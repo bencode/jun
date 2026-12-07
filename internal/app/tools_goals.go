@@ -235,7 +235,7 @@ func (a *app) itemLink(link *string) (*string, error) {
 // touchTask records the caller's agent session, in its role, as one that
 // touched the task; a caller running no agent session is none.
 func (a *app) touchTask(b goals.Book, id int, req tool.Request, callers []int, caller terminal.ID) (goals.Book, error) {
-	own, ok, err := a.ownSession(a.terminals.Get(caller), req, callers)
+	own, ok, err := a.agentSession(a.terminals.Get(caller), req, callers)
 	if err != nil || !ok {
 		return b, err
 	}

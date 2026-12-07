@@ -1,6 +1,7 @@
 package app
 
 import (
+	"fmt"
 	"maps"
 	"path/filepath"
 	"slices"
@@ -12,12 +13,23 @@ import (
 	"github.com/bencode/jun/internal/tool"
 )
 
+// foundFromOutside stands in for Jun finding an agent's session from
+// outside it: Claude Code's and Antigravity CLI's, not Codex's or Pi's.
+func foundFromOutside(kind agent.Kind, _ string) (agent.Session, error) {
+	if kind != agent.Claude && kind != agent.Agy {
+		return agent.Session{}, agent.ErrUnknowable
+	}
+	return agent.Session{ID: "found-" + string(kind)}, nil
+}
+
 // An agent naming itself gives the role its session, kept across Jun's
-// runs; naming another's terminal gives it none.
+// runs; naming another's terminal gives it the session Jun finds for it,
+// and is refused when Jun finds none.
 func TestRolesKeepTheSessionsOfAgentsThatNameThemselves(t *testing.T) {
 	config := filepath.Join(t.TempDir(), "config.json")
 	run := func() (*app, []*terminal.Session) {
 		a, _, sessions := agentsApp(t)
+		a.findSession = foundFromOutside
 		a.restoreRoles(config)
 		return a, sessions
 	}
@@ -50,13 +62,25 @@ func TestRolesKeepTheSessionsOfAgentsThatNameThemselves(t *testing.T) {
 	if r := listed(a, "欧拉", 0); r.Last.Agent != "codex" || r.Last.ID != "codex-s2" {
 		t.Fatalf("Codex named itself: %+v", r)
 	}
-	// Named by another, a terminal's name lasts while it runs, with no role.
-	if err := name(a, sessions[2], shellOf(t, claude), "高斯", "s3"); err != nil {
+	// Named by another, Pi's session is not found: the name is refused,
+	// and none given. Claude Code's is: its role has it, not the caller's.
+	pi := sessions[2]
+	if err := name(a, pi, shellOf(t, claude), "高斯", "s3"); err == nil || a.names[pi.ID] != "" ||
+		err.Error() != fmt.Sprintf("Jun cannot tell the session of terminal %d's pi from outside it: have it name itself", pi.ID) {
+		t.Fatalf("Pi named by another: %v, named %q", err, a.names[pi.ID])
+	}
+	a.agents[pi.ID] = agentInfo{agent.Claude, agent.Idle}
+	if err := name(a, pi, shellOf(t, claude), "高斯", "s3"); err != nil {
 		t.Fatal(err)
 	}
-	if list, _ := a.toolRoles(tool.Request{Op: tool.OpRoles}); len(list) != 2 || list[0].Name != "欧拉" || list[1].Name != "狄仁杰" {
-		t.Fatalf("roles %+v", list)
+	if r := listed(a, "高斯", 0); r.Terminal != uint64(pi.ID) || r.Last.Agent != "claude" || r.Last.ID != "found-claude" {
+		t.Fatalf("Claude Code named by another: %+v", r)
 	}
+	a.findSession = func(agent.Kind, string) (agent.Session, error) { return agent.Session{}, agent.ErrNoSession }
+	if err := name(a, pi, nil, "伽利略", ""); err == nil || a.names[pi.ID] != "高斯" {
+		t.Fatalf("no session yet: %v, named %q", err, a.names[pi.ID])
+	}
+	a.agents[pi.ID] = agentInfo{agent.Pi, agent.Waiting}
 	if err := name(a, claude, shellOf(t, claude), "x", "bad id"); err == nil {
 		t.Fatal("a session id that is none taken")
 	}
@@ -83,7 +107,7 @@ func TestRolesKeepTheSessionsOfAgentsThatNameThemselves(t *testing.T) {
 	// Its agent gone, a terminal gives its role up, for the session resumed
 	// elsewhere; a name that is no role stays.
 	other := sessions[1]
-	if err := name(a, sessions[2], nil, "高斯", ""); err != nil {
+	if err := name(a, sessions[2], shellOf(t, sessions[2]), "牛顿", ""); err != nil { // Pi, with no variable
 		t.Fatal(err)
 	}
 	gone := maps.Clone(a.agents)
@@ -92,7 +116,7 @@ func TestRolesKeepTheSessionsOfAgentsThatNameThemselves(t *testing.T) {
 	gone[other.ID] = agentInfo{agent.Claude, agent.Idle} // where the session is resumed
 	a.releaseRoles(gone)
 	a.agents = gone
-	if a.names[claude.ID] != "" || a.names[sessions[2].ID] != "高斯" {
+	if a.names[claude.ID] != "" || a.names[sessions[2].ID] != "牛顿" {
 		t.Fatalf("names after the agents went: %v", a.names)
 	}
 	if err := name(a, other, shellOf(t, other), "狄仁杰", "s4"); err != nil || a.names[other.ID] != "狄仁杰" || listed(a, "狄仁杰", 0).Count != 2 {

@@ -96,6 +96,8 @@ func TestMainUsage(t *testing.T) {
 		{"terminals", "update", "3", "--no-timer", "--every", "5m"}, {"terminals", "update", "3", "--at", "09:00", "--no-timer"},
 		{"terminals", "update", "3", "--every", "5m", "--every", "1h"}, {"terminals", "update", "3", "--no-timer", "--no-timer"},
 		{"terminals", "update", "3", "--every", "5m", "--text", "a\nb"},
+		{"terminals", "update", "3", "--lead", "0"}, {"terminals", "update", "3", "--lead", "x"}, {"terminals", "update", "3", "--lead"},
+		{"terminals", "update", "3", "--lead", "5", "--no-lead"}, {"terminals", "update", "3", "--no-lead", "--no-lead"},
 		{"terminals", "update", "3", "--every", "5m", "--text", strings.Repeat("x", MaxTimerText+1)},
 	} {
 		if code, _, stderr := run("/nowhere", args...); code != 2 || !strings.Contains(stderr, usage) {
@@ -367,7 +369,8 @@ func TestToolsAnswerOverTheSocket(t *testing.T) {
 		t.Fatalf("loop cancel: %d %q", code, out)
 	}
 	for _, args := range [][]string{{"terminals", "update", "3", "--name", " 达芬奇 "}, {"terminals", "update", "3", "--name", ""},
-		{"terminals", "update", "3", "--text", "看看新工单", "--every", "30m", "--name", "欧拉"}, {"terminals", "update", "3", "--no-timer"}} {
+		{"terminals", "update", "3", "--text", "看看新工单", "--every", "30m", "--name", "欧拉"}, {"terminals", "update", "3", "--no-timer"},
+		{"terminals", "update", "3", "--lead", "5", "--name", "欧拉"}, {"terminals", "update", "3", "--no-lead", "--no-timer"}} {
 		if code, out, _ := run(path, args...); code != 0 || out != "" {
 			t.Fatalf("%q: %d %q", args, code, out)
 		}
@@ -417,6 +420,7 @@ func TestToolsAnswerOverTheSocket(t *testing.T) {
 		{Op: OpUpdateTerminal, Terminal: 3, Name: ptr("达芬奇")}, {Op: OpUpdateTerminal, Terminal: 3, Name: ptr("")},
 		{Op: OpUpdateTerminal, Terminal: 3, Name: ptr("欧拉"), Every: 30 * time.Minute, Text: "看看新工单"},
 		{Op: OpUpdateTerminal, Terminal: 3, NoTimer: true},
+		{Op: OpUpdateTerminal, Terminal: 3, Name: ptr("欧拉"), Lead: 5}, {Op: OpUpdateTerminal, Terminal: 3, NoTimer: true, NoLead: true},
 		{Op: OpUpdateTerminal, Terminal: 3, Name: ptr("欧拉"), Sessions: sessions},
 		{Op: OpUpdateTerminal, Terminal: 3, Every: 5 * time.Minute},
 		{Op: OpRoles}, {Op: OpRoles, Name: ptr("欧拉"), Limit: DefaultRoleSessions}, {Op: OpRoles, Name: ptr("欧拉"), Limit: 3},

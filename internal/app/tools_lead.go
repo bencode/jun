@@ -25,23 +25,11 @@ func (a *app) toolJoin(req tool.Request, callers []int) error {
 	if err != nil {
 		return err
 	}
-	lead, err := a.toolTerminal(req.Terminal)
+	lead, err := a.checkLead(caller, req.Terminal)
 	if err != nil {
 		return err
 	}
-	if _, ok := a.agents[lead.ID]; !ok {
-		return fmt.Errorf("terminal %d runs no agent", lead.ID)
-	}
-	if lead.ID == caller {
-		return errors.New("a terminal cannot join itself")
-	}
-	for above := a.lead(lead.ID); above != 0; above = a.lead(above) {
-		if above == caller {
-			return fmt.Errorf("terminal %d is led by you", lead.ID)
-		}
-	}
-	a.leads[caller] = lead.ID
-	return a.keepLead(caller, lead.ID)
+	return a.setLead(caller, lead)
 }
 
 // toolLeave drops the caller's lead, if it has one, and its role's.
@@ -50,6 +38,38 @@ func (a *app) toolLeave(req tool.Request, callers []int) error {
 	if err != nil {
 		return err
 	}
-	delete(a.leads, caller)
-	return a.keepLead(caller, 0)
+	return a.setLead(caller, 0)
+}
+
+// checkLead is the terminal of the id, to lead the terminal, unless it
+// runs no agent, is that terminal, or one that terminal leads, however far
+// down.
+func (a *app) checkLead(id terminal.ID, leadID uint64) (terminal.ID, error) {
+	lead, err := a.toolTerminal(leadID)
+	if err != nil {
+		return 0, err
+	}
+	if _, ok := a.agents[lead.ID]; !ok {
+		return 0, fmt.Errorf("terminal %d runs no agent", lead.ID)
+	}
+	if lead.ID == id {
+		return 0, errors.New("a terminal cannot join itself")
+	}
+	for above := a.lead(lead.ID); above != 0; above = a.lead(above) {
+		if above == id {
+			return 0, fmt.Errorf("terminal %d is led by terminal %d", lead.ID, id)
+		}
+	}
+	return lead.ID, nil
+}
+
+// setLead makes the lead the terminal's, in place of any other, or drops
+// it for none, and records it as its role's.
+func (a *app) setLead(id, lead terminal.ID) error {
+	if lead == 0 {
+		delete(a.leads, id)
+	} else {
+		a.leads[id] = lead
+	}
+	return a.keepLead(id, lead)
 }

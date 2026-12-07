@@ -39,7 +39,7 @@ When a command fails, its error says what to do next: follow it.
 | Command | Does |
 |---|---|
 | `terminals` | Jun's terminals as JSON: `id`, `name`, `project`, `dir`, `title`, `agent` (`claude`, `codex`, `pi`, `agy`), `status`, `self`, `lead`, `timer` |
-| `terminals update <id> --name <name>` | Names that terminal, for the user and agents to call it by; `--name ''` drops the name. Naming your own terminal gives the role of that name your session |
+| `terminals update <id> --name <name>` | Names that terminal, for the user and agents to call it by; `--name ''` drops the name. A name given a terminal running an agent gives the role of that name the agent's session |
 | `roles` / `roles --mine` / `roles <name> [--limit <n>]` | The roles as JSON: `name`, `lead`, `open`, `terminal`, `count`, `last` / the role of your session / that role with its latest `sessions`, 20 unless `--limit` says |
 | `roles --team <name>` / `roles --open` | That role, then the roles reporting to it / the open roles no running terminal has, leads first |
 | `terminals update <id> --every <every> \| --at <HH:MM> [--text <text>]` / `… --no-timer` | Sets that terminal's timer, which signals its agent on a schedule, or drops it |
@@ -65,6 +65,7 @@ When a command fails, its error says what to do next: follow it.
 | `task update <id> [--state todo\|doing\|done\|dropped] [--priority P0\|P1\|P2] [--owner <role>] [--goal <id>] […] [--rank <n>]` / `task delete <id>` | Changes a task / takes out one still to do |
 | `run [--project <name>] [--dir <path>] [--open] <command…>` | Starts a terminal running the command, in your project or the one named; prints its id |
 | `join <id>` / `leave` | Makes the agent in that terminal your lead / drops your lead |
+| `terminals update <id> --lead <lead>` / `… --no-lead` | Does `join <lead>` / `leave` for that terminal |
 | `loop <every> [--dir <path>] <command…>` | Runs the command every interval (at least `1m`) in a terminal of its own; prints the loop's id |
 | `loop` / `loop cancel <id>` | Lists the loops as JSON / ends one |
 
@@ -106,11 +107,12 @@ A name is one line of at most 64 bytes, not a number, and no other running termi
 
 Your role keeps its lead: `join` makes the role of the terminal you join your role's lead, and `leave` drops it. A role is `open` from when you name yourself until you end; one still open after Jun quit was at work then.
 
-**Name another agent.** A name you give another terminal lasts while it runs, with no memory. For a role, ask the agent to name itself, with the name if the user chose one, once `terminals` shows its `agent`:
+**Name another agent.** Naming another agent's terminal gives it a role, as naming itself would, when the user or your lead asks for it: pick the name as **Name yourself** says. Jun finds the session of Claude Code and Antigravity CLI from outside, Antigravity CLI's from its first message on. It cannot find Codex's or Pi's, and refuses the name: ask the agent to name itself, with the name if the user chose one, once `terminals` shows its `agent`. A terminal running no agent takes a name with no memory.
 
 ```sh
-id=$("$JUN_BIN" tool run --project web claude)
-"$JUN_BIN" tool send "$id" 'Name yourself Euler, as jun-tools says.'
+"$JUN_BIN" tool terminals update 97 --name Euler
+id=$("$JUN_BIN" tool run --project web codex)
+"$JUN_BIN" tool send "$id" 'Name yourself Gauss, as jun-tools says.'
 ```
 
 **Read a role's memory.** `roles <name> --limit 3` gives its latest sessions, the latest first: `agent`, `id`, `home`, `dir` and `at`, when it took the role. Find each one's file by its id, in its `home` when it has one, else the agent's default directory:
@@ -227,7 +229,7 @@ The new terminal belongs to your project, or the one named, and has no tab: foll
 "$JUN_BIN" tool watch | jq --unbuffered -c "select(.lead == $JUN_TERMINAL)"
 ```
 
-A session the user started and hands to you joins you itself: when the user tells you to work for terminal 3, run `join 3`. `leave` ends it; so does either terminal ending. A lead is a mark, not a lock: anyone may still `send` to your agents. To lead a team, hearing when its agents wait or seem stuck, follow the `jun-lead` skill.
+A session the user started and hands to you joins you itself: when the user tells you to work for terminal 3, run `join 3`. To move another agent under a lead, without asking it, `terminals update <id> --lead <lead>` does its `join`, and `--no-lead` its `leave`. `leave` ends it; so does either terminal ending. A lead is a mark, not a lock: anyone may still `send` to your agents. To lead a team, hearing when its agents wait or seem stuck, follow the `jun-lead` skill.
 
 **Report to your lead.** When you have a `lead`, take to it with `send` what needs a decision, and your result when you finish, rather than `message`: your lead decides what it can and tells the user the rest. Answer the user you are talking with in your reply, as before.
 

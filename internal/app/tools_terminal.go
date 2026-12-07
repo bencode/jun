@@ -20,11 +20,12 @@ type agentTimer struct {
 	text  string
 }
 
-// toolUpdateTerminal names the terminal, or drops its name for none, and
-// sets or drops its timer. It checks all first, to change nothing when it
-// refuses any. A name is no other running terminal's, whatever its case:
-// agents find a terminal by it. An agent naming its own terminal gives the
-// role of the name its session, or takes it out of its role for none.
+// toolUpdateTerminal names the terminal, or drops its name for none, sets
+// or drops its timer, and sets or drops its lead. It checks all first, to
+// change nothing when it refuses any. A name is no other running
+// terminal's, whatever its case: agents find a terminal by it. A name
+// given a terminal its agent runs in gives the role of the name the
+// agent's session, or takes it out of its role for none.
 func (a *app) toolUpdateTerminal(req tool.Request, callers []int) error {
 	s, err := a.toolTerminal(req.Terminal)
 	if err != nil {
@@ -36,7 +37,7 @@ func (a *app) toolUpdateTerminal(req tool.Request, callers []int) error {
 		if err := a.checkTerminalName(s, *req.Name); err != nil {
 			return err
 		}
-		if own, hasOwn, err = a.ownSession(s, req, callers); err != nil {
+		if own, hasOwn, err = a.agentSession(s, req, callers); err != nil {
 			return err
 		}
 	}
@@ -47,6 +48,12 @@ func (a *app) toolUpdateTerminal(req tool.Request, callers []int) error {
 		}
 	} else if req.Text != "" {
 		return errors.New("a timer's text goes with an interval or a time")
+	}
+	var lead terminal.ID
+	if req.Lead != 0 {
+		if lead, err = a.checkLead(s.ID, req.Lead); err != nil {
+			return err
+		}
 	}
 	if req.Name != nil {
 		name, book := *req.Name, a.roles
@@ -71,6 +78,9 @@ func (a *app) toolUpdateTerminal(req tool.Request, callers []int) error {
 			next = time.Now().Add(req.Every)
 		}
 		a.timers[s.ID] = agentTimer{every: req.Every, next: next, text: req.Text}
+	}
+	if lead != 0 || req.NoLead {
+		return a.setLead(s.ID, lead)
 	}
 	return nil
 }

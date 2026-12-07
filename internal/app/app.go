@@ -5,6 +5,7 @@ import (
 	"log"
 	"os"
 
+	"github.com/bencode/jun/internal/agent"
 	"github.com/bencode/jun/internal/config"
 	"github.com/bencode/jun/internal/goals"
 	"github.com/bencode/jun/internal/history"
@@ -94,6 +95,7 @@ type app struct {
 	goalsPath       string                      // the file goals are kept in; none: they are not
 	timers          map[terminal.ID]agentTimer  // when to signal the agents in terminals, set with terminals update
 	ttys            map[terminal.ID]string
+	findSession     func(agent.Kind, string) (agent.Session, error) // the session of the agent leading a tty's foreground, from outside it
 	agentPolling    bool
 	heldSends       map[terminal.ID][]string // texts sent to agents while the user had a draft, in order
 	watched         watchedAgents            // what `jun tool watch` has told
@@ -126,7 +128,7 @@ type app struct {
 func newApp(runtimeDir string) *app {
 	a := &app{state: layout.New(), theme: theme.UI(theme.Default, nil), scroll: map[layout.ViewID]*ui.ScrollState{},
 		terminals: terminal.NewStore(runtimeDir), bindings: map[layout.ViewID]terminal.ID{}, terminalErrors: map[layout.ViewID]error{},
-		agents: map[terminal.ID]agentInfo{}, heldSends: map[terminal.ID][]string{}, watchers: map[chan tool.Event]bool{}, loops: map[terminal.ID]loop{}, leads: map[terminal.ID]terminal.ID{}, names: map[terminal.ID]string{}, timers: map[terminal.ID]agentTimer{}, ttys: map[terminal.ID]string{}, viewSizes: map[terminal.ID]ui.Rect{},
+		agents: map[terminal.ID]agentInfo{}, heldSends: map[terminal.ID][]string{}, watchers: map[chan tool.Event]bool{}, loops: map[terminal.ID]loop{}, leads: map[terminal.ID]terminal.ID{}, names: map[terminal.ID]string{}, timers: map[terminal.ID]agentTimer{}, ttys: map[terminal.ID]string{}, findSession: agent.FindSession, viewSizes: map[terminal.ID]ui.Rect{},
 		agentViews: map[layout.ViewID]*agentsViewState{}, repos: map[string]*repoState{}, trees: map[layout.ViewID]*filesViewState{},
 		fileViews: map[layout.ViewID]*fileViewState{}, previewTabs: map[layout.RegionID]layout.ViewID{},
 		sessionLists: map[string]*sessionList{}, sessionViews: map[layout.ViewID]*sessionsViewState{}, transcripts: map[layout.ViewID]*transcriptState{},

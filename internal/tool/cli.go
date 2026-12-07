@@ -16,7 +16,7 @@ import (
 )
 
 const usage = "usage: jun tool help | terminals | watch |\n" +
-	"  terminals update <id> [--name <name>] [--every <every>] [--at <HH:MM>] [--text <text>] [--no-timer] |\n" +
+	"  terminals update <id> [--name <name>] [--every <every>] [--at <HH:MM>] [--text <text>] [--no-timer] [--lead <id> | --no-lead] |\n" +
 	"  screen <id> [--lines N] | open <target> [--in <perspective>] [--peek] | close <target> | back | forward |\n" +
 	"  send <id> <text> | send <id> - | message [--title <title>] [--kind <kind>] [--link <resource>] [<text|->] |\n" +
 	"  message | message update <id> [--kind <kind>] [--task <id>] [<text|->] | message delete <id> |\n" +
@@ -51,6 +51,7 @@ Run it as "$JUN_BIN" tool …, which works whatever PATH says.
       A name the user gives an agent is its name here: find its id by it.
   jun tool terminals update <id> [--name <name>] [--every <every>]
                                  [--at <HH:MM>] [--text <text>] [--no-timer]
+                                 [--lead <id> | --no-lead]
       Changes the terminal, each option once, in any order; any terminal
       may change any running one. Prints nothing.
       --name    names it, for the user and agents to call its agent by, in
@@ -58,9 +59,13 @@ Run it as "$JUN_BIN" tool …, which works whatever PATH says.
                 of at most 64 bytes, not a number, and no other running
                 terminal's, whatever its case. Jun shows it in Agents,
                 beside the terminal's id. The other commands still take
-                the id. A name is a role: an agent naming its own
-                terminal gives the role its session, from the agent's
-                variables, out of any role it had, and '' takes it out.
+                the id. A name is a role: naming a terminal whose agent
+                runs gives the role the agent's session, out of any role
+                it had, and '' takes it out. An agent naming its own
+                terminal gives it from its variables; for another's, Jun
+                finds the session of Claude Code and Antigravity CLI, and
+                refuses the name when it finds none, as for Codex and Pi,
+                which have to name themselves.
                 A role is kept while it has a session, after the terminal
                 ends and Jun quits; naming a terminal a role's name, when
                 no running terminal has it, takes that role on. A
@@ -74,6 +79,9 @@ Run it as "$JUN_BIN" tool …, which works whatever PATH says.
                 500 bytes: [jun-timer 30m] <text>, or [jun-timer 15:00]
                 <text> for one that fires once.
       --no-timer drops the timer.
+      --lead    makes the agent in that terminal its lead, as join does
+                for the caller, with the same refusals.
+      --no-lead drops its lead, as leave does for the caller.
       A timer needs an agent in the terminal. Jun signals it once it is
       due and the agent idle, with nothing in its input: a signal missed
       while it works comes once, when it is done. Jun forgets names and

@@ -25,7 +25,7 @@ Or copy the folders in `skills/` to `~/.claude/skills/` for Claude Code (`$CLAUD
 |---|---|
 | `jun tool help` | The commands, fields, environment and exit status |
 | `jun tool terminals` | Jun's running terminals, as a JSON array, by id |
-| `jun tool terminals update <id> [--name <name>] [--every <every>] [--at <HH:MM>] [--text <text>] [--no-timer]` | Names the terminal, or drops its name for `''`; sets or drops its timer. Prints nothing. |
+| `jun tool terminals update <id> [--name <name>] [--every <every>] [--at <HH:MM>] [--text <text>] [--no-timer] [--lead <id> \| --no-lead]` | Names the terminal, or drops its name for `''`; sets or drops its timer; sets or drops its lead. Prints nothing. |
 | `jun tool roles` / `roles --mine` / `roles --open` / `roles --team <name>` / `roles <name> [--limit <n>]` | The [roles](#roles), as a JSON array, by name / the role of the caller's session / the open roles no terminal has, leads first / a role and the roles reporting to it / that role with its latest sessions |
 | `jun tool watch` | Agents' status as it changes, as JSON, a line each, until it ends |
 | `jun tool screen <id> [--lines N]` | The last N lines of the terminal's text, as plain text |
@@ -86,18 +86,20 @@ Terminals with closed tabs are listed too: their shells keep running. Terminals 
 
 ### terminals update
 
-`terminals update <id>` changes a terminal: its name, its timer or both. Each option comes once, in any order. Any terminal may change any running one.
+`terminals update <id>` changes a terminal: its name, its timer, its lead, or several of them. Each option comes once, in any order. Any terminal may change any running one. Refused in one, it changes none.
 
 `--name <name>` names a terminal, for you and agents to call it by, as in "hand this to Euler" or "what is Euler doing?". An agent finds the id in `terminals` by the name, then uses the id: the other commands take ids only.
 
-- **Who**: an agent names itself, which makes the name a [role](#roles); a lead may also name the terminals it runs. A new name takes the place of the one before; `--name ''` drops it.
+- **Who**: an agent names itself, or a lead the agents it leads, which makes the name a [role](#roles); a terminal running no agent takes a name with no role. A new name takes the place of the one before; `--name ''` drops it.
 - **A name** is one line of at most 64 bytes, not a number, and no other running terminal's, whatever its case.
 - **Shown** in [Agents](agents-view.md#order-and-status), beside the terminal's number, and given as `name` by `terminals` and `watch`.
 - **It ends** with the terminal, or when Jun quits; a role stays. A name that is a role also ends when the agent in the terminal does, for the session resumed elsewhere to take it back.
 
 #### Roles
 
-A name is a role: an entity that lasts, and the sessions that took it are its memory. When an agent names its own terminal, Jun records the agent's session as the role's: Claude Code, Codex, Pi and Antigravity CLI give their commands its id, in `CLAUDE_CODE_SESSION_ID`, `CODEX_THREAD_ID`, `PI_SESSION_ID` and `ANTIGRAVITY_CONVERSATION_ID`, and `jun tool` sends it along, with the agent's directory when another than its default (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `PI_CODING_AGENT_DIR`, `ANTIGRAVITY_APP_DATA_DIR`) and Pi's session file (`PI_SESSION_FILE`). A name given to another agent's terminal records no session.
+A name is a role: an entity that lasts, and the sessions that took it are its memory. When an agent names its own terminal, Jun records the agent's session as the role's: Claude Code, Codex, Pi and Antigravity CLI give their commands its id, in `CLAUDE_CODE_SESSION_ID`, `CODEX_THREAD_ID`, `PI_SESSION_ID` and `ANTIGRAVITY_CONVERSATION_ID`, and `jun tool` sends it along, with the agent's directory when another than its default (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `PI_CODING_AGENT_DIR`, `ANTIGRAVITY_APP_DATA_DIR`) and Pi's session file (`PI_SESSION_FILE`).
+
+A name given to another agent's terminal records that agent's session, which Jun finds from outside it: Claude Code's from the file it keeps for its process, `sessions/<pid>.json` in its directory, and Antigravity CLI's from the session directory it keeps open, `brain/<id>`, from its first message on. Codex writes its sessions from a server it shares and Pi keeps no file open, so Jun cannot tell theirs: it refuses the name, as it does when it finds none, and the agent has to name itself.
 
 - **Kept** by Jun beside its configuration, read and changed only through `jun tool`. A role lasts while it has a session, across Jun's runs.
 - **Renamed**, the agent's session moves to the new role; `--name ''` takes it out. A role with no session left goes, and its name with it.
@@ -372,7 +374,7 @@ Jun runs what it is asked: a loop may run `run`, or start another loop. A loop t
 
 An agent can lead others: hand them work, follow them and answer them. Jun records which agent leads which terminal, and shows it in [Agents](agents-view.md#order-and-status); what leading means is up to the agents.
 
-- **A lead comes** from `run`, for the terminal an agent starts, or from `join <id>`, which a terminal calls to be led by the agent in terminal `<id>`, as a session you started yourself and hand over does.
+- **A lead comes** from `run`, for the terminal an agent starts, or from `join <id>`, which a terminal calls to be led by the agent in terminal `<id>`, as a session you started yourself and hand over does. `terminals update <id> --lead <lead>` does a terminal's `join` for it, and `--no-lead` its `leave`, with the same refusals.
 - **One lead at a time**: a join takes the place of the lead before.
 - **Refused**: a terminal running no agent, the caller's own, and a terminal the caller leads, however far down.
 - **It ends** with `leave`, or when either terminal ends. The terminals the ended one led then have no lead, not the one above it. Leads last until Jun quits.

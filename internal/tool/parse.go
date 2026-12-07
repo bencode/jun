@@ -239,9 +239,9 @@ func parseUpdateMessage(args []string, stdin io.Reader) (Request, error) {
 
 // parseUpdateTerminal reads what follows `terminals`: update, an id, then
 // the options in any order, each once: --name, a timer's --every, --at and
-// --text, or --no-timer.
+// --text, or --no-timer, and --lead or --no-lead.
 func parseUpdateTerminal(args []string) (Request, error) {
-	const usage = "terminals takes update <id> [--name <name>] [--every <every>] [--at <HH:MM>] [--text <text>] [--no-timer], " +
+	const usage = "terminals takes update <id> [--name <name>] [--every <every>] [--at <HH:MM>] [--text <text>] [--no-timer] [--lead <id> | --no-lead], " +
 		"or nothing to list them"
 	if len(args) < 3 || args[0] != "update" {
 		return Request{}, errors.New(usage)
@@ -269,10 +269,17 @@ func parseUpdateTerminal(args []string) (Request, error) {
 			text = t
 			return CheckTimerText(t)
 		},
+		"--lead": func(lead string) (err error) {
+			if req.Lead, err = strconv.ParseUint(lead, 10, 64); err != nil || req.Lead == 0 {
+				return fmt.Errorf("lead must be a terminal id: %q", lead)
+			}
+			return nil
+		},
 	}
+	flags := map[string]*bool{"--no-timer": &req.NoTimer, "--no-lead": &req.NoLead}
 	for rest := args[2:]; len(rest) > 0; {
-		if rest[0] == "--no-timer" && !req.NoTimer {
-			req.NoTimer, rest = true, rest[1:]
+		if flag := flags[rest[0]]; flag != nil && !*flag {
+			*flag, rest = true, rest[1:]
 			continue
 		}
 		option := options[rest[0]]
@@ -291,6 +298,9 @@ func parseUpdateTerminal(args []string) (Request, error) {
 	}
 	if req.NoTimer && timer {
 		return Request{}, errors.New("--no-timer goes with no --every or --at")
+	}
+	if req.NoLead && req.Lead != 0 {
+		return Request{}, errors.New("--no-lead goes with no --lead")
 	}
 	req.Text = text
 	return req, nil

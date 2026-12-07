@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"fmt"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -10,16 +11,44 @@ import (
 // returns the agent leading each terminal's foreground process group.
 func ParseForeground(output string) map[string]Kind {
 	agents := map[string]Kind{}
+	for tty, l := range parseLeaders(output) {
+		agents[tty] = l.kind
+	}
+	return agents
+}
+
+// agentProcess is an agent's process.
+type agentProcess struct {
+	pid  int
+	kind Kind
+}
+
+// parseLeaders reads `ps -o pid=,pgid=,tpgid=,tty=,comm=` output and
+// returns the agent's process leading each terminal's foreground process
+// group.
+func parseLeaders(output string) map[string]agentProcess {
+	agents := map[string]agentProcess{}
 	for _, line := range strings.Split(output, "\n") {
 		f := strings.Fields(line)
 		if len(f) < 5 || f[0] != f[2] || noTTY(f[3]) {
 			continue
 		}
-		if kind, ok := KindOf(strings.Join(f[4:], " ")); ok {
-			agents[f[3]] = kind
+		pid, err := strconv.Atoi(f[0])
+		if kind, ok := KindOf(strings.Join(f[4:], " ")); ok && err == nil {
+			agents[f[3]] = agentProcess{pid, kind}
 		}
 	}
 	return agents
+}
+
+// leaderIn is the process of the agent of the kind leading the
+// terminal's foreground process group, in `ps -o pid=,pgid=,tpgid=,tty=,comm=`
+// output.
+func leaderIn(output, tty string, kind Kind) (int, error) {
+	if l, ok := parseLeaders(output)[tty]; ok && l.kind == kind {
+		return l.pid, nil
+	}
+	return 0, fmt.Errorf("no %s leads the foreground of %s", kind, tty)
 }
 
 // ParseBusy reads `ps -o pid=,pgid=,tpgid=,tty=,comm=` output and returns

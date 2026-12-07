@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -64,7 +65,7 @@ func TestLeadsFromRunAndJoinLastWhileTheLeadRuns(t *testing.T) {
 	}{
 		{worker, shell.ID, fmt.Sprintf("terminal %d runs no agent", shell.ID)},
 		{lead, lead.ID, "a terminal cannot join itself"},
-		{lead, ran, fmt.Sprintf("terminal %d is led by you", ran)},
+		{lead, ran, fmt.Sprintf("terminal %d is led by terminal %d", ran, lead.ID)},
 	} {
 		if err := join(refused.from, refused.to); err == nil || err.Error() != refused.want {
 			t.Fatalf("join %d from %d: %v, want %q", refused.to, refused.from.ID, err, refused.want)
@@ -93,5 +94,66 @@ func TestLeadsFromRunAndJoinLastWhileTheLeadRuns(t *testing.T) {
 	a.reapExitedTerminals(0)
 	if _, ok := a.leads[ran]; ok {
 		t.Fatal("a lead that ended is kept")
+	}
+}
+
+// Another terminal's lead is set and dropped as join and leave set the
+// caller's, with the same refusals, and its role keeps it.
+func TestTerminalUpdateSetsAnotherTerminalsLead(t *testing.T) {
+	a, _, sessions := agentsApp(t)
+	a.findSession = foundFromOutside
+	a.restoreRoles(filepath.Join(t.TempDir(), "config.json"))
+	lead, worker, other := sessions[0], sessions[1], sessions[2]
+	update := func(req tool.Request) error { // from a third terminal
+		req.Op = tool.OpUpdateTerminal
+		return a.toolUpdateTerminal(req, shellOf(t, other))
+	}
+	roleLead := func(name string) string {
+		t.Helper()
+		list, err := a.toolRoles(tool.Request{Op: tool.OpRoles, Name: &name})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return list[0].Lead
+	}
+	str := func(s string) *string { return &s }
+	if err := update(tool.Request{Terminal: uint64(lead.ID), Name: str("达芬奇")}); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.toolUpdateTerminal(tool.Request{Op: tool.OpUpdateTerminal, Terminal: uint64(worker.ID), Name: str("伽利略"),
+		Sessions: tool.Sessions{Codex: tool.AgentSession{ID: "s2"}}}, shellOf(t, worker)); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := update(tool.Request{Terminal: uint64(worker.ID), Lead: uint64(lead.ID)}); err != nil {
+		t.Fatal(err)
+	}
+	if a.lead(worker.ID) != lead.ID || roleLead("伽利略") != "达芬奇" {
+		t.Fatalf("led: terminal %d, role %q", a.lead(worker.ID), roleLead("伽利略"))
+	}
+	// Refused, nothing changes: not even the name that goes with it.
+	delete(a.agents, other.ID)
+	for _, refused := range []struct {
+		req  tool.Request
+		want string
+	}{
+		{tool.Request{Terminal: uint64(worker.ID), Lead: uint64(worker.ID)}, "a terminal cannot join itself"},
+		{tool.Request{Terminal: uint64(lead.ID), Lead: uint64(worker.ID), Name: str("牛顿")},
+			fmt.Sprintf("terminal %d is led by terminal %d", worker.ID, lead.ID)},
+		{tool.Request{Terminal: uint64(worker.ID), Lead: uint64(other.ID)}, fmt.Sprintf("terminal %d runs no agent", other.ID)},
+		{tool.Request{Terminal: uint64(worker.ID), Lead: 999}, "no terminal 999"},
+	} {
+		if err := update(refused.req); err == nil || err.Error() != refused.want {
+			t.Fatalf("%+v: %v, want %q", refused.req, err, refused.want)
+		}
+	}
+	if a.lead(worker.ID) != lead.ID || a.lead(lead.ID) != 0 || a.names[lead.ID] != "达芬奇" {
+		t.Fatalf("changed by a refusal: leads %v, names %v", a.leads, a.names)
+	}
+	if err := update(tool.Request{Terminal: uint64(worker.ID), NoLead: true}); err != nil {
+		t.Fatal(err)
+	}
+	if a.lead(worker.ID) != 0 || roleLead("伽利略") != "" {
+		t.Fatalf("dropped: terminal %d, role %q", a.lead(worker.ID), roleLead("伽利略"))
 	}
 }

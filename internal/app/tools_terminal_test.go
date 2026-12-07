@@ -11,8 +11,15 @@ import (
 	"github.com/bencode/jun/internal/tool"
 )
 
+// findsEach stands in for Jun finding each agent's session from outside
+// it, for tests of names, which roles do not change.
+func findsEach(kind agent.Kind, _ string) (agent.Session, error) {
+	return agent.Session{ID: "found-" + string(kind)}, nil
+}
+
 func TestTerminalNamesAreUniqueWhileTheTerminalRuns(t *testing.T) {
 	a, tt, sessions := agentsApp(t)
+	a.findSession = findsEach
 	first, second := sessions[0], sessions[1]
 	name := func(s *terminal.Session, name string) error {
 		return a.toolUpdateTerminal(tool.Request{Op: tool.OpUpdateTerminal, Terminal: uint64(s.ID), Name: &name}, nil)
@@ -88,6 +95,7 @@ func TestTerminalNamesAreUniqueWhileTheTerminalRuns(t *testing.T) {
 
 func TestTerminalTimersAreSetOnAgentsOnly(t *testing.T) {
 	a, _, sessions := agentsApp(t)
+	a.findSession = findsEach
 	lead, shell := sessions[0], sessions[1]
 	delete(a.agents, shell.ID)
 	update := func(req tool.Request) error {
