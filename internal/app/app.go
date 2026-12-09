@@ -51,7 +51,7 @@ type app struct {
 	prefsErr        error             // why the settings file last failed to read
 	settingsPath    string            // the settings file
 	settingsTab     *settingsTab      // the settings tab's editor, while it is open
-	messages        []message         // oldest first
+	messages        []message         // the least recently active first
 	lastMessage     uint64            // the last message's ID
 	messagesPath    string            // the file messages are kept in; none: they are not
 	messagesList    ui.ListState
