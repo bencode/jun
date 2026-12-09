@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 	"path"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -23,6 +24,7 @@ func (a *app) kindName(kind layout.ViewKind) string {
 		layout.ViewTerminal: {"Terminal", "终端"}, layout.ViewTree: {"Files", "文件"},
 		layout.ViewDiff: {"Diff", "差异"}, layout.ViewFile: {"File", "文件"},
 		layout.ViewAgents: {"Agents", "Agents"}, layout.ViewMessages: {"Messages", "消息"}, layout.ViewSessions: {"Sessions", "会话"},
+		layout.ViewSkills:     {"Skills", "Skills"},
 		layout.ViewTranscript: {"Session", "会话"}, layout.ViewSettings: {"Settings", "设置"},
 		layout.ViewReviews: {"Reviews", "Reviews"}, layout.ViewReview: {"Review", "Review"},
 		layout.ViewTasks: {"Tasks", "任务"}, layout.ViewAllTasks: {"All Tasks", "全部任务"},
@@ -36,6 +38,9 @@ func (a *app) title(v *layout.View) string {
 		return a.sessionTitle(session)
 	}
 	if v.File != nil {
+		if v.File.Path == "SKILL.md" && filepath.IsAbs(v.File.Source) {
+			return filepath.Base(v.File.Source)
+		}
 		return path.Base(v.File.Path)
 	}
 	if v.Diff != nil {
@@ -54,7 +59,7 @@ func (a *app) title(v *layout.View) string {
 		}
 		return a.kindName(v.Kind)
 	}
-	if slices.Contains([]layout.ViewKind{layout.ViewAgents, layout.ViewTasks, layout.ViewMessages, layout.ViewTree, layout.ViewSessions, layout.ViewReviews, layout.ViewAllTasks}, v.Kind) {
+	if slices.Contains([]layout.ViewKind{layout.ViewAgents, layout.ViewTasks, layout.ViewMessages, layout.ViewTree, layout.ViewSessions, layout.ViewSkills, layout.ViewReviews, layout.ViewAllTasks}, v.Kind) {
 		return a.kindName(v.Kind)
 	}
 	return fmt.Sprintf("%s %d", a.kindName(v.Kind), v.ID)

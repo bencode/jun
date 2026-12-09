@@ -71,6 +71,7 @@ func (a *app) applyPrefs(old *settings.Settings) {
 	}
 	if old != nil && !slices.Equal(old.Claude.ConfigDirs, p.Claude.ConfigDirs) {
 		clear(a.sessionLists) // read again from the new directories
+		clear(a.skillLists)
 	}
 }
 

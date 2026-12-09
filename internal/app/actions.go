@@ -219,6 +219,7 @@ func (a *app) dropViews(views []*layout.View) []terminal.ID {
 		delete(a.trees, v.ID)
 		delete(a.fileViews, v.ID)
 		delete(a.sessionViews, v.ID)
+		delete(a.skillViews, v.ID)
 		delete(a.transcripts, v.ID)
 		delete(a.diffs, v.ID)
 		delete(a.reviewViews, v.ID)

@@ -161,9 +161,13 @@ func (st *filesViewState) revealSource(key string) {
 // preview tab, a double click or Enter keeps it in a tab of its own, or
 // opens or closes a directory.
 func (a *app) fileOutline(c *ui.Context, r *repoState, st *ui.OutlineState[fileNode], roots []fileNode, children func(fileNode) []fileNode, project string) ui.Element {
-	outline := ui.Outline(c, st, roots, children, func(n fileNode) {
+	return a.fileNodeOutline(c, st, roots, children, project, func(n fileNode) {
 		a.fileRow(c, r, n, children(n) != nil, project)
-	}).Grow(1).FillWidth()
+	})
+}
+
+func (a *app) fileNodeOutline(c *ui.Context, st *ui.OutlineState[fileNode], roots []fileNode, children func(fileNode) []fileNode, project string, row func(fileNode)) ui.Element {
+	outline := ui.Outline(c, st, roots, children, row).Grow(1).FillWidth()
 	chosen := func() (fileNode, bool) {
 		i := *st.List.Selected
 		if i < 0 || i >= st.Rows() {
@@ -202,17 +206,21 @@ func (a *app) currentFile(project string) (layout.FileRef, bool) {
 // followCurrentFile chooses the row of the file the tabs' target shows, as
 // that file changes.
 func (a *app) followCurrentFile(st *filesViewState, project string) {
+	a.followFile(&st.outline, &st.current, project)
+}
+
+func (a *app) followFile(outline *ui.OutlineState[fileNode], last *fileNode, project string) {
 	var current fileNode
 	if ref, ok := a.currentFile(project); ok {
 		current = fileNode{source: ref.Source, path: ref.Path}
 	}
-	if current == st.current {
+	if current == *last {
 		return
 	}
-	st.current = current
-	for i := range st.outline.Rows() {
-		if st.outline.Item(i) == current {
-			st.selected = i
+	*last = current
+	for i := range outline.Rows() {
+		if outline.Item(i) == current {
+			*outline.List.Selected = i
 		}
 	}
 }
@@ -280,7 +288,7 @@ func sourceName(s repo.Source) string {
 // fileMenu copies a row's path, and for a worktree's files shows them in
 // Finder or opens them in their default app.
 func (a *app) fileMenu(m *ui.Menu, r *repoState, s repo.Source, n fileNode, project string) {
-	if n.path == "" && m.Item(a.text("Review Changes", "查看改动")).Chosen() {
+	if r != nil && n.path == "" && m.Item(a.text("Review Changes", "查看改动")).Chosen() {
 		a.openDiff(project, n.source)
 	}
 	if n.path != "" && m.Item(a.text("Copy Relative Path", "复制相对路径")).Chosen() {

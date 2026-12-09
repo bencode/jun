@@ -14,7 +14,7 @@ const (
 	ViewAgents     ViewKind = "agents"     // in Global
 	ViewMessages   ViewKind = "messages"   // in Global
 	ViewSessions   ViewKind = "sessions"   // agents' sessions, in the side region
-	ViewSkills     ViewKind = "skills"     // a placeholder an earlier side preset had, which loading drops
+	ViewSkills     ViewKind = "skills"     // skills, in the side region
 	ViewTranscript ViewKind = "transcript" // an agent session, read-only
 	ViewSettings   ViewKind = "settings"   // the settings file, to edit
 	ViewReviews    ViewKind = "reviews"    // the project's reviews, in the side region, until shown hidden

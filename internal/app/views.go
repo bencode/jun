@@ -31,6 +31,10 @@ func (a *app) viewContent(c *ui.Context, v *layout.View) {
 		a.sessionsView(c, v)
 		return
 	}
+	if v.Kind == layout.ViewSkills {
+		a.skillsView(c, v)
+		return
+	}
 	if v.Kind == layout.ViewTranscript {
 		a.transcriptView(c, v)
 		return
