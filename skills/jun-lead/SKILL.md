@@ -24,16 +24,13 @@ The flow is `jun-workflow`'s: your members bring you decisions and results, you 
 
 ## One message a matter
 
-A matter keeps one message from start to end, as `jun-workflow` says.
+A matter keeps one message from start to end, as `jun-workflow` says. Before you send one, look for one not done about the same member. Jun keeps a link to a named member as `role:<its name>`, which lasts across runs:
 
-1. Before you send one, look for one not done about the same member. Jun keeps a link to a named member as `role:<its name>`, which lasts across runs:
+```sh
+"$JUN_BIN" tool message | jq -c --arg r 'role:<name>' --arg t 'terminal:<id>' '.[] | select((.link == $r or .link == $t) and .kind != "done")'
+```
 
-   ```sh
-   "$JUN_BIN" tool message | jq -c --arg r 'role:<name>' --arg t 'terminal:<id>' '.[] | select((.link == $r or .link == $t) and .kind != "done")'
-   ```
-
-2. When there is one, add what happened as a reply to it, rather than sending another: `message update <message id> '<what happened>'`.
-3. When the user has dealt with it, you make it `done`: `message update <message id> --kind done '<what happened>'`. You see it from the member, which stops waiting or goes on, or the user tells you. When you cannot tell, leave it.
+When you cannot tell whether the user has dealt with one, leave it.
 
 ## Hear your members
 

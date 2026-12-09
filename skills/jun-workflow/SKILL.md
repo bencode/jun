@@ -20,9 +20,9 @@ Jun keeps the three across its runs.
 ## The flow
 
 1. **Handing out work.** The user asks in conversation. The lead files it under a goal, a new one if none fits, adds the task with its owner, then hands it out with `send`. No task, no work.
-2. **A decision for the user.** A member `send`s it to its lead, which decides what it can; what it cannot, it sends as an `ask` on the task. An agent with no lead sends the `ask` itself.
+2. **A decision for the user.** A member `send`s it to its lead, which decides what it can; what it cannot, it sends as an `ask` on the task. An agent with no lead sends the `ask` itself. A member brings the lead anything else for the user too, with `send` rather than `message`.
 3. **Waiting for the user goes in Messages**, never only in your reply: Jun's watch on agents sees one waiting on a prompt, not a question asked in its reply.
-4. **Done.** A member `send`s its result to its lead, which checks it and marks the task `done`.
+4. **Done.** A member `send`s its result to its lead, rather than `message`, and answers the user it talks with in its reply. The lead checks it and marks the task `done`.
 5. **The user only reads Messages and talks with you**; agents create and update goals, tasks and messages. Whoever hears the user's answer makes the `ask` `done` with the answer as its reply, and tells the task's owner the decision.
 
 ```sh
@@ -34,9 +34,7 @@ Jun keeps the three across its runs.
 
 ## Rules
 
-- **What the user must decide** is always `--kind ask` with `--task <id>`, even while they talk with you: the asks in Messages are their list of what waits on them, and each task shows that it waits. Say it in your reply too if it helps. With a lead, `send` it to your lead, which asks the user.
-- **Telling the user something** they are not here to read: with a lead, `send` it to your lead instead of `message`.
-- **Report to your lead.** When you have a `lead`, take to it with `send` what needs a decision, and your result when you finish, rather than `message`: your lead decides what it can and tells the user the rest. Answer the user you are talking with in your reply.
+- **What the user must decide** is always `--kind ask` with `--task <id>`, even while they talk with you: the asks in Messages are their list of what waits on them, and each task shows that it waits. Say it in your reply too if it helps.
 - **One message a matter.** `ask` means the user has something to do, and `warn` something to look at, so when they have done it, make it `done`. Add what happens next as replies, rather than new messages.
 
 ## Across a restart

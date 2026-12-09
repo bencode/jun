@@ -14,7 +14,7 @@ Jun runs agents in terminals. `jun tool` lets a program in one of them see the o
 - `"$JUN_BIN" tool help` is the full reference. Read it when an option or output is unclear, rather than guessing.
 - In Codex's and Antigravity CLI's (`agy`) default sandboxes, the socket is blocked (`connect: operation not permitted`). Claude Code and Pi reach it.
   - Codex: ask to run the command outside the sandbox.
-  - `agy`: a command that matches a rule in `permissions.allow` of its `settings.json` runs again outside the sandbox by itself: do not ask. A rule matches the command as written, so a variable or a pipe in it may keep it from matching: write ids and text out when the rule asks for it. Run a command no rule takes with `BypassSandbox: true`.
+  - `agy`: a command that matches a rule in `permissions.allow` of its `settings.json` runs again outside the sandbox by itself: do not ask. A rule matches the command as written: a variable, `$(…)` or a pipe can keep it from matching. Run a command no rule takes with `BypassSandbox: true`.
 - Exit status: 0 done, 1 refused or Jun unreachable (the reason is on standard error), 2 usage error.
 
 ### When the variables are missing
