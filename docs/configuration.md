@@ -7,7 +7,7 @@ Jun keeps two files. **Preferences** live in the settings file, which you edit. 
 | `settings.yaml` | language, theme, text size, reading width, Claude Code folders | `~/.config/jun/settings.yaml` | `JUN_SETTINGS_PATH` |
 | `config.json` | projects, perspectives, regions, tabs | `~/Library/Application Support/Jun/config.json` | `JUN_CONFIG_PATH` |
 
-[Reviews](reviews.md) live in `reviews/`, in the directory of `config.json`, a file each. [Goals and tasks](agent-tools.md#goal-and-task) live in `goals.json`, in the same directory; Jun reads it at startup only, so quit Jun before editing it by hand.
+[Reviews](reviews.md) live in `reviews/`, in the directory of `config.json`, a file each. [Goals and tasks](agent-tools.md#goal-and-task) live in `goals.json`, and [Messages](agents-view.md#messages) in `messages.json`, in the same directory; Jun reads them at startup only, so quit Jun before editing them by hand. Messages whose time is over go to `archive/messages-<month>.jsonl` there, a JSON object a line, which Jun only adds to.
 
 - The settings file is described in [Settings](settings.md).
 - In both overrides, a relative path resolves against the directory Jun was launched from.
@@ -32,7 +32,6 @@ Jun keeps two files. **Preferences** live in the settings file, which you edit. 
 
 - Running processes and their output. Every saved terminal tab starts a fresh shell on the next launch; see [Terminals](terminals.md#quitting-and-restarting).
 - Closed tabs, scroll offsets, and the window's size and position.
-- [Messages](agents-view.md#messages): they last until Jun quits.
 
 ## How Jun saves
 

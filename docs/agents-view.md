@@ -50,7 +50,7 @@ The **Agents** view, in Global, shows every coding agent running in Jun's termin
 - Two tabs, **Now** and **Goals**, each with its count, switch what Tasks lists. Jun keeps the tab shown across runs. **⋯ → All Tasks**, in the title of Tasks, opens the [tab of every task](#all-tasks).
 - **Now** is the tasks doing, `P0` first, then the longest at work, each with the title of its goal. Tasks that ended stay under their goals.
 - **Goals** is the open goals as a tree, each with its tasks to do and doing. Goals show their number, such as `G2`, their period and their due date.
-  - A task shows its state (○ to do, ◐ doing, ✓ done, × dropped), its number, such as `T4`, its title, its [priority](agent-tools.md#goal-and-task) when it is `P0`, in red, or `P1`, in orange, `ask N` when N messages about it still ask for you, and who follows it.
+  - A task shows its state (○ to do, ◐ doing, ✓ done, × dropped), its number, such as `T4`, its title, its [priority](agent-tools.md#goal-and-task) when it is `P0`, in red, or `P1`, in orange, **For you** when a message about it still asks for you (**For you 2** for two), and who follows it.
   - **Ended N** under a goal folds its tasks done and dropped; **Ended goals N**, at the bottom, folds the goals done and dropped with all their tasks.
 - **Click a task** to choose it: the messages about it and the row of the agent that follows it light up. Click a fold, or a goal for its ended tasks, to open or close it.
 - **Tab** from the title of Tasks, past its ⋯ if it has one, reaches the list: **↑** and **↓** move through it, **↩** opens what the task links to, else [peeks](#peek) at the agent that follows it, and **→** and **←** open and close a fold, or a goal's ended tasks.
@@ -68,29 +68,31 @@ The **Agents** view, in Global, shows every coding agent running in Jun's termin
 
 ## Messages
 
-**Messages**, in Global, is what agents and loops tell you, so you need not open them to see how it goes. They send it with [`jun tool message`](agent-tools.md#message).
+**Messages**, in Global, is what agents and loops tell you, so you need not open them to see how it goes. They send it with [`jun tool message`](agent-tools.md#message). What asks for you there is what waits on your decision: tell the agent your answer, and it settles the message. Messages only show: agents change them.
 
-- Each message shows an icon for its kind, its number, its title, its age, its text and, when it links to something, a tag.
+- Each message shows an icon for its kind, its number, its title, its age, its text and, when it links to something, a tag. A message an agent sent about another shows who sent it before the tag: `达芬奇 → 费曼 · Jun`.
 - What waits on you comes first: what asks for you, then the warnings, then the rest; in each, the latest active first. The title of Messages counts what waits on you, while anything does.
   - The icons tell what asks for you, a warning, what is done and what is for your information. When an agent sees that you handled what asked for you, it turns the icon to done; a task that ends turns those about it to done.
   - The number, such as `M12`, is what you and agents call the message by.
-  - The tag names the project and the terminal, Diff or file: `#13 yimi`, `#13 yimi · Diff`, `yimi · notes.md`. `#13` is the number on the agent's row.
+  - The tag names the project and the agent, terminal, Diff or file: `费曼 #13 · yimi`, `#13 yimi`, `#13 yimi · Diff`, `yimi · notes.md`. `#13` is the number on the agent's row. An agent that named itself is its [role](agent-tools.md#roles), which outlives its terminal: its tag shows its number only while it runs.
 - **Replies** are what agents added to a message later, indented below it, each with its age. A reply brings its message to the top of its kind.
 - **Click a message with a tag** to go to what it links to:
 
   | It links to | Click | ⌘-click |
   |---|---|---|
   | An agent's terminal | [Peeks](#peek) at it; clicked again, closes the peek | Shows its tab |
+  | A role no terminal runs | Asks whether to resume its latest session, in a new terminal of the message's project: **↩** resumes, **Esc** or **Cancel** does not | The same |
   | Another terminal | Shows its tab | Shows its tab |
   | A Diff or a file | Goes to its tab wherever it is, else opens one in its project | The same |
   | A project | Switches to it | The same |
 
-  - A message whose terminal has ended, or whose project is gone, cannot be clicked.
+  - A message whose terminal has ended, whose role is gone, or whose project is gone, cannot be clicked.
 - A long text shows four lines and a message its last three replies. **Show more** opens it where it is, and **Show less** folds it.
 - Messages, like Agents and Tasks, keep the size of Jun's own text, whatever the [text size](shortcuts.md#text-size) of terminals.
 - **Tab** from the title of Messages, past its ⋯ if it has one, reaches the list: **↑** and **↓** move through it, **↩** acts as a click, and **→** and **←** open and fold a long text.
-- **Delete** in a message's context menu, or **⌫** on the row chosen, takes the message out at once, with no question: a message lasts only until Jun quits anyway. The choice goes to the message below, or above for the last one. What it links to stays, and its number is not given again. Agents delete one with [`jun tool message delete`](agent-tools.md#deleting-a-message).
-- Messages last until Jun quits. It keeps the last 500.
+- Messages last across runs, and their numbers go on. Links to terminals and Diffs end with the run: after a restart, such a message has no tag.
+- What asks for you or warns stays until it is done. A message done or for your information stays a week from its last reply, the latest 500 at most, then goes to the archive, `archive/messages-<month>.jsonl` beside [`config.json`](configuration.md), which Jun does not read.
+- An agent deletes a message sent by mistake with [`jun tool message delete`](agent-tools.md#deleting-a-message). When it was the one chosen, the choice goes to the message below, or above for the last one.
 
 Global shows its views together, without tabs:
 

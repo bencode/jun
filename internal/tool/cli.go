@@ -163,14 +163,19 @@ Sending:
       disturbing them: any terminal may, at any time. A title of one
       line, at most 200 bytes, goes above it; with a title the text may
       go. The kind, ask, warn, done or info, the default, gives it its
-      icon. The resource, terminal:<id>, diff:<id>, file:<path> or
-      project:<name>, is where it takes the user, and Jun tells the
-      project from it; report on another agent with terminal:<its id>.
-      Without one it is plain news, leading nowhere. A resource that
-      does not exist is status 1 and shows nothing. --task names the task
-      it is about (see task). With -, the text is standard input.
-      Line breaks at its end go; at most 4 KiB. Jun keeps the last 500,
-      until it quits. Prints the message's id, which shows as M<id>.
+      icon. The resource, terminal:<id>, diff:<id>, role:<name>,
+      file:<path> or project:<name>, is where it takes the user, and Jun
+      tells the project from it; report on another agent with
+      terminal:<its id>. A terminal whose name is a role is kept as
+      role:<name>, which leads to the terminal the role is in, else
+      offers to resume it. Without one it is plain news, leading nowhere.
+      A resource that does not exist is status 1 and shows nothing.
+      --task names the task it is about (see task). With -, the text is
+      standard input. Line breaks at its end go; at most 4 KiB. Messages
+      last across Jun's runs, but links to terminals and diffs end with
+      the run. What asks or warns stays until it is done; the rest stays
+      a week, the latest 500 at most, then goes to an archive beside
+      Jun's configuration. Prints the message's id, which shows as M<id>.
   jun tool message update <id> [--kind <kind>] [--task <id>] [<text>]
   jun tool message update <id> [--kind <kind>] [--task <id>] -
       Changes the message's kind or task, adds the text as a reply below
@@ -187,8 +192,8 @@ Sending:
       such message is status 1. Prints nothing.
   jun tool message
       The messages, the latest first, as a JSON array: id, time, kind,
-      title, text, project, link, as --link takes it, task, and replies,
-      each with time and text.
+      title, text, from, the sender's role, project, link, as --link
+      takes it, task, and replies, each with time and text.
 
 Goals and tasks, what the user means to get done, kept across Jun's runs.
 A goal serves the goal above it, if any; a task is a piece of one goal,

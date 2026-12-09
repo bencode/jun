@@ -53,6 +53,7 @@ type app struct {
 	settingsTab     *settingsTab      // the settings tab's editor, while it is open
 	messages        []message         // oldest first
 	lastMessage     uint64            // the last message's ID
+	messagesPath    string            // the file messages are kept in; none: they are not
 	messagesList    ui.ListState
 	messageSelected uint64  // ID of the message chosen, even if its row moves
 	messagesWidth   float32 // the list's, for the rows to tell which texts fold
@@ -163,6 +164,7 @@ func Run() error {
 		a.restoreConfig(path)
 		a.restoreRoles(path)
 		a.restoreGoals(path)
+		a.restoreMessages(path)
 	}
 	removeOldMessages(path)
 	a.startPrefs()

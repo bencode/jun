@@ -160,12 +160,14 @@ printf '%s\n' "$long_message" | "$JUN_BIN" tool send 7 -
 "$JUN_BIN" tool open terminal:7 --peek # a terminal, in the peek drawer
 ```
 
-**Tell the user something.** `message` shows it in Messages in Global, for the user to read when they look. Any terminal may send one at any time. Messages last until Jun quits.
+**Tell the user something.** `message` shows it in Messages in Global, for the user to read when they look. Any terminal may send one at any time. Messages last across Jun's runs; the user only reads them, and agents change them.
 
 - `--title`: what happened, in one line of at most 200 bytes.
 - The text: what the user needs beyond that, at most 4 KiB.
 - `--kind` gives it its icon: `ask` when the user has something to do, `warn`, `done`, or `info`, the default.
-- `--link` names what it is about, as `open` does: `terminal:<id>`, `diff:<id>` with the same id from `terminals`, `file:<path>` or `project:<name>`. Jun tells the project from it, and a click takes the user there, peeking an agent. A resource that does not exist is an error and shows nothing.
+- `--link` names what it is about, as `open` does: `terminal:<id>`, `diff:<id>` with the same id from `terminals`, `role:<name>`, `file:<path>` or `project:<name>`. Jun tells the project from it, and a click takes the user there, peeking an agent. A resource that does not exist is an error and shows nothing.
+- A terminal whose name is a role is kept as `role:<name>`, and `message` lists it so: a click finds the role's terminal, or offers to resume it, after a restart too. Other terminals and `diff:` links end with the run. Your role shows as the sender, `from`.
+- **What the user must decide** is always `--kind ask` with `--task <id>`, even while they talk with you: the asks in Messages are their list of what waits on them, and each task shows that it waits. Say it in your reply too if it helps. With a lead, `send` it to your lead, which asks the user.
 
 Give `--link` whenever the message is about something: without it, the message is plain news, which takes the user nowhere. That holds for your own work too: `$JUN_TERMINAL` is your terminal's id.
 

@@ -216,7 +216,7 @@ func (a *app) taskRowContent(c *ui.Context, t goals.Task, chosen bool) {
 		ui.Text(c, string(t.Priority)).FontSize(theme.Caption).Bold().TextColor(a.priorityColor(t, chosen)).Shrink(0)
 	}
 	if n := a.openAsks(t.ID); n > 0 {
-		ui.Text(c, fmt.Sprintf("ask %d", n)).FontSize(theme.Caption).Bold().TextColor(a.askColor(chosen)).Shrink(0)
+		ui.Text(c, a.forYouMark(n)).FontSize(theme.Caption).Bold().TextColor(a.askColor(chosen)).Shrink(0)
 	}
 	if t.Owner != "" {
 		ui.Text(c, t.Owner).FontSize(theme.Caption).TextColor(muted).SingleLine().Shrink(0)
@@ -264,6 +264,16 @@ func (a *app) askColor(chosen bool) ui.Color {
 	return a.theme.Accent
 }
 
+// forYouMark tells that n questions about a task wait on the user: the
+// count shows past one.
+func (a *app) forYouMark(n int) string {
+	mark := a.text("For you", "等你")
+	if n > 1 {
+		mark += " " + strconv.Itoa(n)
+	}
+	return mark
+}
+
 // taskRowLabel is the row for assistive technology.
 func (a *app) taskRowLabel(r taskRow) string {
 	if r.Kind == rowGoal {
@@ -273,6 +283,9 @@ func (a *app) taskRowLabel(r taskRow) string {
 		label := fmt.Sprintf("%s %s, %s", taskNumber(r.Task.ID), r.Task.Title, r.Task.State)
 		if r.Task.Priority != goals.P2 {
 			label += ", " + string(r.Task.Priority)
+		}
+		if n := a.openAsks(r.Task.ID); n > 0 {
+			label += ", " + a.forYouMark(n)
 		}
 		return label
 	}
