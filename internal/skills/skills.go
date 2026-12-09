@@ -128,28 +128,35 @@ func projectRoots(projectDir, repoTop, home string) []scanRoot {
 }
 
 // ancestors returns projectDir up to repoTop (inclusive, nearest first) when
-// projectDir is inside repoTop; otherwise just projectDir.
+// projectDir is inside repoTop; otherwise just projectDir. It keeps
+// projectDir's clean path when ancestors agree with the resolved hierarchy.
 func ancestors(projectDir, repoTop string) []string {
-	cur := resolveReal(projectDir)
+	clean := filepath.Clean(projectDir)
 	if repoTop == "" {
-		return []string{cur}
+		return []string{clean}
 	}
-	top := resolveReal(repoTop)
-	rel, err := filepath.Rel(top, cur)
+	realCur := resolveReal(clean)
+	realTop := resolveReal(repoTop)
+	rel, err := filepath.Rel(realTop, realCur)
 	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel) {
-		return []string{cur}
+		return []string{clean}
 	}
 	var dirs []string
+	cur := clean
 	for {
 		dirs = append(dirs, cur)
-		if cur == top {
+		if realCur == realTop {
 			break
 		}
-		parent := filepath.Dir(cur)
-		if parent == cur {
+		nextReal := filepath.Dir(realCur)
+		if nextReal == realCur {
 			break
 		}
-		cur = parent
+		nextCur := filepath.Dir(cur)
+		if resolveReal(nextCur) != nextReal {
+			nextCur = nextReal
+		}
+		cur, realCur = nextCur, nextReal
 	}
 	return dirs
 }

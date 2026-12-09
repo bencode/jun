@@ -114,10 +114,14 @@ func TestSkillsSideBarListsGroupsExpandsAndOpensFiles(t *testing.T) {
 		t.Fatalf("SKILL.md after Refresh = %q, want updated text", got)
 	}
 
-	// Filter narrows by skill name or source label.
+	// Filter narrows by skill name or source label and clears stale row selection.
 	st := a.skillViews[p.Side.Views[skillsIdx].ID]
+	st.selected = 1
 	st.query = ".claude"
 	tt.Frame()
+	if st.selected != -1 {
+		t.Fatalf("filter change kept selected = %d, want -1", st.selected)
+	}
 	if st.outline.Rows() != 2 || st.outline.Item(1).source != globSkill {
 		t.Fatalf("filter '.claude' left %d rows (item 1 = %+v), want only jun-tools", st.outline.Rows(), st.outline.Item(1))
 	}

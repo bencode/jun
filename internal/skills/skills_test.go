@@ -207,26 +207,52 @@ func TestScanSkipsHomeInProjectScopeAndFollowsSymlinkedProjectAncestors(t *testi
 		t.Fatalf("Scan(home) = %+v, want 1 global skill", got)
 	}
 
-	// Symlinked project path inside a repo still walks up to repoTop.
+	// Symlinked project path inside a repo still walks up to repoTop while
+	// preserving the symlinked project path in Skill.Dir.
 	realRepo := filepath.Join(tmp, "real-repo")
 	realSub := filepath.Join(realRepo, "apps", "web")
 	if err := os.MkdirAll(realSub, 0o755); err != nil {
 		t.Fatal(err)
 	}
 	writeSkill(t, filepath.Join(realRepo, ".agents", "skills"), "root-skill")
+	writeSkill(t, filepath.Join(realSub, ".agents", "skills"), "sub-skill")
 	linkRepo := filepath.Join(tmp, "link-repo")
 	if err := os.Symlink(realRepo, linkRepo); err != nil {
 		t.Fatal(err)
 	}
+	linkSub := filepath.Join(linkRepo, "apps", "web")
 	got, err = Scan(Options{
-		ProjectDir: filepath.Join(linkRepo, "apps", "web"),
+		ProjectDir: linkSub,
 		RepoTop:    resolveReal(realRepo),
 		HomeDir:    home,
 	})
 	if err != nil {
 		t.Fatalf("Scan(symlink project) error: %v", err)
 	}
+	wantSubDir := filepath.Join(linkSub, ".agents", "skills", "sub-skill")
+	wantRootDir := filepath.Join(linkRepo, ".agents", "skills", "root-skill")
+	if !slices.ContainsFunc(got, func(s Skill) bool { return s.Scope == ScopeProject && s.Name == "sub-skill" && s.Dir == wantSubDir }) {
+		t.Fatalf("symlinked project sub-skill Dir mismatch: %+v (want %q)", got, wantSubDir)
+	}
+	if !slices.ContainsFunc(got, func(s Skill) bool { return s.Scope == ScopeProject && s.Name == "root-skill" && s.Dir == wantRootDir }) {
+		t.Fatalf("symlinked project root-skill Dir mismatch: %+v (want %q)", got, wantRootDir)
+	}
+
+	// A leaf symlink directly to a subdirectory inside the repo still walks up
+	// to repoTop via real ancestors.
+	leafLink := filepath.Join(tmp, "leaf-web")
+	if err := os.Symlink(realSub, leafLink); err != nil {
+		t.Fatal(err)
+	}
+	got, err = Scan(Options{
+		ProjectDir: leafLink,
+		RepoTop:    resolveReal(realRepo),
+		HomeDir:    home,
+	})
+	if err != nil {
+		t.Fatalf("Scan(leaf symlink) error: %v", err)
+	}
 	if !slices.ContainsFunc(got, func(s Skill) bool { return s.Scope == ScopeProject && s.Name == "root-skill" }) {
-		t.Fatalf("symlinked project missed root-skill: %+v", got)
+		t.Fatalf("leaf symlink missed root-skill: %+v", got)
 	}
 }

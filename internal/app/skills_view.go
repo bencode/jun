@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"path"
 	"strings"
-	"time"
 
 	"github.com/bencode/jun/internal/layout"
 	"github.com/bencode/jun/internal/repo"
@@ -12,10 +11,6 @@ import (
 	"github.com/bencode/jun/internal/theme"
 	"github.com/egoist/mygo/ui"
 )
-
-// skillsRescan is how old a project's skill list is before showing Skills
-// reads disk again.
-const skillsRescan = 30 * time.Second
 
 // skillListing is one skill directory's files, read lazily when expanded.
 type skillListing struct {
@@ -31,21 +26,22 @@ type skillList struct {
 	listings map[string]*skillListing
 	err      error
 	loading  bool
-	scanned  time.Time
+	scanned  bool
 	loads    int    // counts scans, so a later scan's result replaces an earlier one's
 	repoTop  string // repository top-level used by the last scan
 }
 
 // skillsViewState is a Skills view's filter and tree state.
 type skillsViewState struct {
-	query    string
-	outline  ui.OutlineState[fileNode]
-	selected int
-	current  fileNode
+	query     string
+	lastQuery string
+	outline   ui.OutlineState[fileNode]
+	selected  int
+	current   fileNode
 }
 
-// skillsFor returns the project's skills, rescanning when stale or once the
-// repository's top-level directory is known.
+// skillsFor returns the project's skills, scanning once on first view and
+// again if the repository's top-level directory changes.
 func (a *app) skillsFor(project *layout.Project) *skillList {
 	l := a.skillLists[project.CWD]
 	if l == nil {
@@ -53,7 +49,7 @@ func (a *app) skillsFor(project *layout.Project) *skillList {
 		a.skillLists[project.CWD] = l
 	}
 	r := a.repoFor(project.CWD)
-	if !l.loading && !r.loading && (l.scanned.IsZero() || time.Since(l.scanned) > skillsRescan || l.repoTop != r.top) {
+	if !l.loading && !r.loading && (!l.scanned || l.repoTop != r.top) {
 		a.scanSkills(l, project.CWD, r.top)
 	}
 	return l
@@ -78,7 +74,7 @@ func (a *app) scanSkills(l *skillList, dir, repoTop string) {
 		for _, s := range found {
 			byDir[s.Dir] = s
 		}
-		l.skills, l.byDir, l.err, l.loading, l.scanned = found, byDir, err, false, time.Now()
+		l.skills, l.byDir, l.err, l.loading, l.scanned = found, byDir, err, false, true
 		l.listings = map[string]*skillListing{}
 	})
 }
@@ -120,10 +116,13 @@ func (a *app) skillsView(c *ui.Context, v *layout.View) {
 		ui.Row(c).FillWidth().Height(36).Shrink(0).Padding(0, 6, 0, 8).Gap(4).AlignItems(ui.Center).Children(func() {
 			ui.SearchField(c, &st.query).Label(a.text("Filter skills", "筛选 Skills")).
 				Placeholder(a.text("Filter skills", "筛选 Skills")).Height(26).FontSize(theme.Caption).Grow(1).MinWidth(60)
+			if st.query != st.lastQuery {
+				st.lastQuery = st.query
+				st.selected = -1
+			}
 			if iconButton(c, refreshIcon, a.text("Refresh", "刷新"), 24, 14).Clicked() && !l.loading {
 				r := a.repoFor(project.CWD)
 				r.version++
-				l.listings = map[string]*skillListing{}
 				a.scanSkills(l, project.CWD, r.top)
 			}
 		})
@@ -133,7 +132,7 @@ func (a *app) skillsView(c *ui.Context, v *layout.View) {
 		matched := matchSkills(l.skills, st.query)
 		if len(matched) == 0 {
 			msg := a.text("No skills found.", "没有找到 Skills。")
-			if l.scanned.IsZero() {
+			if !l.scanned {
 				msg = a.text("Reading skills…", "正在读取 Skills…")
 			} else if strings.TrimSpace(st.query) != "" {
 				msg = a.text("No skills match.", "没有匹配的 Skills。")
