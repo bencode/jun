@@ -191,3 +191,42 @@ func TestListFilesFollowsRootSymlinkSkipsHiddenAndDirSymlinks(t *testing.T) {
 		t.Fatalf("files = %v, want %v", files, want)
 	}
 }
+
+func TestScanSkipsHomeInProjectScopeAndFollowsSymlinkedProjectAncestors(t *testing.T) {
+	clearAgentEnv(t)
+	tmp := t.TempDir()
+	home := filepath.Join(tmp, "home")
+	writeSkill(t, filepath.Join(home, ".agents", "skills"), "global-only")
+
+	// Opening $HOME as a project must not list global skills twice.
+	got, err := Scan(Options{ProjectDir: home, HomeDir: home})
+	if err != nil {
+		t.Fatalf("Scan(home) error: %v", err)
+	}
+	if len(got) != 1 || got[0].Scope != ScopeGlobal || got[0].Name != "global-only" {
+		t.Fatalf("Scan(home) = %+v, want 1 global skill", got)
+	}
+
+	// Symlinked project path inside a repo still walks up to repoTop.
+	realRepo := filepath.Join(tmp, "real-repo")
+	realSub := filepath.Join(realRepo, "apps", "web")
+	if err := os.MkdirAll(realSub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeSkill(t, filepath.Join(realRepo, ".agents", "skills"), "root-skill")
+	linkRepo := filepath.Join(tmp, "link-repo")
+	if err := os.Symlink(realRepo, linkRepo); err != nil {
+		t.Fatal(err)
+	}
+	got, err = Scan(Options{
+		ProjectDir: filepath.Join(linkRepo, "apps", "web"),
+		RepoTop:    resolveReal(realRepo),
+		HomeDir:    home,
+	})
+	if err != nil {
+		t.Fatalf("Scan(symlink project) error: %v", err)
+	}
+	if !slices.ContainsFunc(got, func(s Skill) bool { return s.Scope == ScopeProject && s.Name == "root-skill" }) {
+		t.Fatalf("symlinked project missed root-skill: %+v", got)
+	}
+}

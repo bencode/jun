@@ -70,16 +70,6 @@ var projectSubdirs = []struct {
 // returned alongside any skills that could be read.
 func Scan(opts Options) ([]Skill, error) {
 	var errs []error
-	var projectSkills []Skill
-	if opts.ProjectDir != "" {
-		roots := projectRoots(opts.ProjectDir, opts.RepoTop)
-		var err error
-		projectSkills, err = scanScope(ScopeProject, roots)
-		if err != nil {
-			errs = append(errs, err)
-		}
-	}
-
 	home := opts.HomeDir
 	if home == "" {
 		var err error
@@ -88,9 +78,23 @@ func Scan(opts Options) ([]Skill, error) {
 			errs = append(errs, err)
 		}
 	}
+	if home != "" {
+		home = filepath.Clean(home)
+	}
+
+	var projectSkills []Skill
+	if opts.ProjectDir != "" {
+		roots := projectRoots(opts.ProjectDir, opts.RepoTop, home)
+		var err error
+		projectSkills, err = scanScope(ScopeProject, roots)
+		if err != nil {
+			errs = append(errs, err)
+		}
+	}
+
 	var globalSkills []Skill
 	if home != "" {
-		roots := globalRoots(filepath.Clean(home), opts)
+		roots := globalRoots(home, opts)
 		var err error
 		globalSkills, err = scanScope(ScopeGlobal, roots)
 		if err != nil {
@@ -104,10 +108,17 @@ func Scan(opts Options) ([]Skill, error) {
 	return all, errors.Join(errs...)
 }
 
-func projectRoots(projectDir, repoTop string) []scanRoot {
+func projectRoots(projectDir, repoTop, home string) []scanRoot {
 	dirs := ancestors(projectDir, repoTop)
+	realHome := ""
+	if home != "" {
+		realHome = resolveReal(home)
+	}
 	roots := make([]scanRoot, 0, len(dirs)*len(projectSubdirs))
 	for _, d := range dirs {
+		if realHome != "" && resolveReal(d) == realHome {
+			continue
+		}
 		for _, sub := range projectSubdirs {
 			parts := append([]string{d}, sub.parts...)
 			roots = append(roots, scanRoot{dir: filepath.Join(parts...), label: sub.label})
@@ -119,11 +130,11 @@ func projectRoots(projectDir, repoTop string) []scanRoot {
 // ancestors returns projectDir up to repoTop (inclusive, nearest first) when
 // projectDir is inside repoTop; otherwise just projectDir.
 func ancestors(projectDir, repoTop string) []string {
-	cur := filepath.Clean(projectDir)
+	cur := resolveReal(projectDir)
 	if repoTop == "" {
 		return []string{cur}
 	}
-	top := filepath.Clean(repoTop)
+	top := resolveReal(repoTop)
 	rel, err := filepath.Rel(top, cur)
 	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel) {
 		return []string{cur}

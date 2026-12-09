@@ -102,6 +102,45 @@ func TestSkillsSideBarListsGroupsExpandsAndOpensFiles(t *testing.T) {
 		t.Fatalf("attached file tab = %+v, title %q", v2, a.title(v2))
 	}
 
+	// Refresh reloads open skill files when changed on disk.
+	writeFile(filepath.Join(projSkill, "SKILL.md"), "# Updated Deploy\n")
+	if err := a.state.SelectView(column.ID, v.ID); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	click(t, tt, "Refresh")
+	tt.Frame()
+	if got := fileText(a, v.ID); got != "# Updated Deploy\n" {
+		t.Fatalf("SKILL.md after Refresh = %q, want updated text", got)
+	}
+
+	// Filter narrows by skill name or source label.
+	st := a.skillViews[p.Side.Views[skillsIdx].ID]
+	st.query = ".claude"
+	tt.Frame()
+	if st.outline.Rows() != 2 || st.outline.Item(1).source != globSkill {
+		t.Fatalf("filter '.claude' left %d rows (item 1 = %+v), want only jun-tools", st.outline.Rows(), st.outline.Item(1))
+	}
+	st.query = "no-such-skill"
+	tt.Frame()
+	if _, ok := tt.Find("No skills match."); !ok {
+		t.Fatal("empty filter did not show no-match message")
+	}
+	st.query = ""
+	tt.Frame()
+
+	// An unreadable/empty skill listing must still treat the skill root as a
+	// directory (never opening Path == "" and tripping an error modal).
+	l.listings[globSkill] = &skillListing{err: os.ErrPermission}
+	st.outline.Open.Add(fileNode{source: globSkill})
+	tt.Frame()
+	click(t, tt, "jun-tools")
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	if a.errorOpen {
+		t.Fatalf("expanding unreadable skill opened error dialog: %s", a.errorMessage)
+	}
+
 	// Changing claude.configDirs invalidates cached skillLists.
 	old := a.prefs
 	a.prefs.Claude.ConfigDirs = []settings.ConfigDir{{Path: filepath.Join(home, "claude-alt")}}

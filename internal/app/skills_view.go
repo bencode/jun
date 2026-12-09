@@ -36,8 +36,9 @@ type skillList struct {
 	repoTop  string // repository top-level used by the last scan
 }
 
-// skillsViewState is a Skills view's tree state.
+// skillsViewState is a Skills view's filter and tree state.
 type skillsViewState struct {
+	query    string
 	outline  ui.OutlineState[fileNode]
 	selected int
 	current  fileNode
@@ -78,6 +79,7 @@ func (a *app) scanSkills(l *skillList, dir, repoTop string) {
 			byDir[s.Dir] = s
 		}
 		l.skills, l.byDir, l.err, l.loading, l.scanned = found, byDir, err, false, time.Now()
+		l.listings = map[string]*skillListing{}
 	})
 }
 
@@ -115,36 +117,48 @@ func (a *app) skillsView(c *ui.Context, v *layout.View) {
 		a.skillViews[v.ID] = st
 	}
 	ui.Column(c.Key(v.ID)).Fill().Gap(0).Children(func() {
-		ui.Row(c).FillWidth().Height(36).Padding(0, 6, 0, 8).Gap(4).AlignItems(ui.Center).Children(func() {
-			ui.Spacer(c)
+		ui.Row(c).FillWidth().Height(36).Shrink(0).Padding(0, 6, 0, 8).Gap(4).AlignItems(ui.Center).Children(func() {
+			ui.SearchField(c, &st.query).Label(a.text("Filter skills", "筛选 Skills")).
+				Placeholder(a.text("Filter skills", "筛选 Skills")).Height(26).FontSize(theme.Caption).Grow(1).MinWidth(60)
 			if iconButton(c, refreshIcon, a.text("Refresh", "刷新"), 24, 14).Clicked() && !l.loading {
+				r := a.repoFor(project.CWD)
+				r.version++
 				l.listings = map[string]*skillListing{}
-				a.scanSkills(l, project.CWD, a.repoFor(project.CWD).top)
+				a.scanSkills(l, project.CWD, r.top)
 			}
 		})
 		if l.err != nil {
 			ui.Text(c, l.err.Error()).FontSize(theme.Caption).TextColor(a.theme.Danger).Padding(4, 12)
 		}
-		if len(l.skills) == 0 {
+		matched := matchSkills(l.skills, st.query)
+		if len(matched) == 0 {
 			msg := a.text("No skills found.", "没有找到 Skills。")
-			if l.loading && l.scanned.IsZero() {
+			if l.scanned.IsZero() {
 				msg = a.text("Reading skills…", "正在读取 Skills…")
+			} else if strings.TrimSpace(st.query) != "" {
+				msg = a.text("No skills match.", "没有匹配的 Skills。")
 			}
 			ui.Text(c, msg).TextColor(a.theme.TextMuted).Padding(12)
 			return
 		}
-		a.skillsTree(c, l, st, project.Name)
+		a.skillsTree(c, l, st, matched, project.Name)
 	})
 }
 
-func (a *app) skillsTree(c *ui.Context, l *skillList, st *skillsViewState, project string) {
-	roots := skillRoots(l.skills, a.text)
+func (a *app) skillsTree(c *ui.Context, l *skillList, st *skillsViewState, list []skills.Skill, project string) {
+	roots := skillRoots(list, a.text)
 	st.outline.List.Header = func(i int) bool { return st.outline.Item(i).day != "" }
 	children := func(n fileNode) []fileNode {
 		if n.day != "" {
 			return nil
 		}
-		if n.path == "" && !st.outline.Open.Has(n) {
+		if n.path == "" {
+			if !st.outline.Open.Has(n) {
+				return []fileNode{}
+			}
+			if kids := a.skillListingFor(l, n.source).children[""]; kids != nil {
+				return kids
+			}
 			return []fileNode{}
 		}
 		return a.skillListingFor(l, n.source).children[n.path]
@@ -153,6 +167,28 @@ func (a *app) skillsTree(c *ui.Context, l *skillList, st *skillsViewState, proje
 		a.skillRow(c, l, n, project)
 	})
 	a.followFile(&st.outline, &st.current, project)
+}
+
+func matchSkills(list []skills.Skill, query string) []skills.Skill {
+	words := strings.Fields(strings.ToLower(query))
+	if len(words) == 0 {
+		return list
+	}
+	var out []skills.Skill
+	for _, s := range list {
+		text := strings.ToLower(s.Name + " " + strings.Join(s.Sources, " "))
+		matched := true
+		for _, w := range words {
+			if !strings.Contains(text, w) {
+				matched = false
+				break
+			}
+		}
+		if matched {
+			out = append(out, s)
+		}
+	}
+	return out
 }
 
 func skillRoots(list []skills.Skill, text func(en, zh string) string) []fileNode {
@@ -187,20 +223,18 @@ func (a *app) skillRow(c *ui.Context, l *skillList, n fileNode, project string) 
 		return
 	}
 	s := repo.Source{Worktree: n.source}
+	sk, hasSkill := l.byDir[n.source]
 	row := ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).ContextMenu(func(m *ui.Menu) {
 		a.fileMenu(m, nil, s, n, project)
 	})
-	if n.path == "" {
-		if sk, ok := l.byDir[n.source]; ok {
-			row.Tooltip(strings.Join(sk.Dirs, "\n"))
-		}
+	if n.path == "" && hasSkill {
+		row.Tooltip(strings.Join(sk.Dirs, "\n"))
 	}
 	row.Children(func() {
 		if n.path != "" {
 			ui.Text(c, path.Base(n.path)).MinWidth(0).SingleLine().Ellipsis("…")
 			return
 		}
-		sk := l.byDir[n.source]
 		ui.Text(c, sk.Name).Bold().MinWidth(0).SingleLine().Ellipsis("…")
 		ui.Text(c, strings.Join(sk.Sources, " · ")).FontSize(theme.Caption).TextColor(a.theme.TextMuted).
 			MinWidth(0).Shrink(100).Grow(1).SingleLine().Ellipsis("…")
