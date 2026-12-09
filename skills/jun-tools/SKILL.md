@@ -5,14 +5,16 @@ description: Work with the other agents and terminals of Jun, the terminal works
 
 # Jun tools
 
-Jun runs agents in terminals. `jun tool` lets a program in one of them see the others and act on them. Jun gives the tools only: how you use them is up to your task and the user's instructions.
+Jun runs agents in terminals. `jun tool` lets a program in one of them see the others and act on them. Jun gives the tools only: how you use them is up to your task and the user's instructions. To work as a team does in Jun, handing out work, asking the user to decide and reporting, follow the `jun-workflow` skill.
 
 ## Before you start
 
 - Jun sets `JUN_API`, `JUN_BIN` and `JUN_TERMINAL` in each of its terminals. Commands need `JUN_API` and `JUN_BIN` in their execution environment.
 - Always run `"$JUN_BIN" tool …`, which works whatever `PATH` says.
 - `"$JUN_BIN" tool help` is the full reference. Read it when an option or output is unclear, rather than guessing.
-- In Codex's and Antigravity CLI's (`agy`) default sandboxes, the socket is blocked (`connect: operation not permitted`): ask to run the command outside the sandbox (in `agy`, run with `BypassSandbox: true`). Claude Code and Pi reach it.
+- In Codex's and Antigravity CLI's (`agy`) default sandboxes, the socket is blocked (`connect: operation not permitted`). Claude Code and Pi reach it.
+  - Codex: ask to run the command outside the sandbox.
+  - `agy`: a command that matches a rule in `permissions.allow` of its `settings.json` runs again outside the sandbox by itself: do not ask. A rule matches the command as written: a variable, `$(…)` or a pipe can keep it from matching. Run a command no rule takes with `BypassSandbox: true`.
 - Exit status: 0 done, 1 refused or Jun unreachable (the reason is on standard error), 2 usage error.
 
 ### When the variables are missing
@@ -82,8 +84,8 @@ Ids are terminal ids, the same for every command. They last while Jun runs. Goal
 
 | To | Use |
 |---|---|
-| Answer the user you are talking with | Your reply: no `message` as well |
-| Tell the user something they are not here to read | `message`; with a lead, `send` it to your lead instead |
+| Answer the user you are talking with | Your reply; what waits on them goes in Messages too, as `jun-workflow` says |
+| Tell the user something they are not here to read | `message`, or your lead, as `jun-workflow` says |
 | Show the user something they asked to see | `open`, which works only while they are with you |
 | Have another agent do something | `send` |
 
@@ -128,7 +130,7 @@ Read the end of the latest: its last prompts and replies say what the role was d
 
 - **A role**: run its latest session's `resume` in its `dir`, in the project the user names or the one `terminals` shows for that `dir`. The agent finds its name with `roles --mine` and joins its lead, as **Name yourself** says; to be sure, send it that once `terminals` shows its `agent`.
 - **A team**: `roles --team <lead>`. Bring the lead back first, then the others, for them to find their lead running.
-- **All that was open**: `roles --open` lists the open roles no terminal has, leads first: bring each back in that order. Ask the user before starting many.
+- **All that was open**: `roles --open` lists the open roles no terminal has, leads first: bring each back in that order. Ask the user before starting many. It also lists roles that stopped long ago: after a restart, bring back the roles saved before it, as `jun-workflow` says.
 
 ```sh
 r=$("$JUN_BIN" tool roles 狄仁杰 --limit 1)
@@ -167,7 +169,6 @@ printf '%s\n' "$long_message" | "$JUN_BIN" tool send 7 -
 - `--kind` gives it its icon: `ask` when the user has something to do, `warn`, `done`, or `info`, the default.
 - `--link` names what it is about, as `open` does: `terminal:<id>`, `diff:<id>` with the same id from `terminals`, `role:<name>`, `file:<path>` or `project:<name>`. Jun tells the project from it, and a click takes the user there, peeking an agent. A resource that does not exist is an error and shows nothing.
 - A terminal whose name is a role is kept as `role:<name>`, and `message` lists it so: a click finds the role's terminal, or offers to resume it, after a restart too. Other terminals and `diff:` links end with the run. Your role shows as the sender, `from`.
-- **What the user must decide** is always `--kind ask` with `--task <id>`, even while they talk with you: the asks in Messages are their list of what waits on them, and each task shows that it waits. Say it in your reply too if it helps. With a lead, `send` it to your lead, which asks the user.
 
 Give `--link` whenever the message is about something: without it, the message is plain news, which takes the user nowhere. That holds for your own work too: `$JUN_TERMINAL` is your terminal's id.
 
@@ -178,7 +179,7 @@ Give `--link` whenever the message is about something: without it, the message i
 printf '%s\n' "$long_message" | "$JUN_BIN" tool message --link "file:report.md" -
 ```
 
-**Follow a message up.** `message` prints the id; the user sees `12` as `M12`, and may call it that. A message is one matter: `ask` means the user has something to do, and `warn` something to look at, so when they have done it, make it `done`: Messages lists both above the rest and counts them in its title until then. A task becoming `done` or `dropped` makes the asks and warnings about it `done` for you. Add what happens next as replies, rather than new messages. A reply moves the message to the top of its kind. Any terminal may update any message. Delete only one sent by mistake, such as a wrong link or a loop that repeated itself; a matter handled stays, as `done`, for the user to read. A deleted message's number is not given again.
+**Follow a message up.** `message` prints the id; the user sees `12` as `M12`, and may call it that. Messages lists asks and warnings above the rest and counts them in its title until they are `done`. A task becoming `done` or `dropped` makes the asks and warnings about it `done` for you. `message update` with a text adds it as a reply, which moves the message to the top of its kind. Any terminal may update any message. Delete only one sent by mistake, such as a wrong link or a loop that repeated itself; a matter handled stays, as `done`, for the user to read. A deleted message's number is not given again.
 
 ```sh
 "$JUN_BIN" tool message update 12 --kind done 'You agreed; it goes on.'
@@ -201,10 +202,12 @@ printf '%s\n' "$long_message" | "$JUN_BIN" tool message --link "file:report.md" 
 - **Your tasks**: `task --owner <your name>`; `task` alone lists the ones not ended. A list leaves out `text` and `sessions`.
 - **Taking one**: `task update <id> --owner <your name> --state doing`. When its outcome holds, `--state done`; given up, `--state dropped`. Jun keeps the times.
 - **Priority**: `--priority P0` when the user says a task is urgent, `P1` when important; `P2`, the default, for the rest. It holds across goals; `--rank` orders a goal's tasks.
-- **Breaking a goal into tasks**, as a lead: `task add --goal <id> --owner <member's name> '<title>'`, then `--rank` to order them.
-- **A message about a task**: `message --task <id> …`, so the user sees what it is for.
+- **Breaking a goal into tasks**: `task add --goal <id> --owner <member's name> '<title>'`, then `--rank` to order them.
+- **A message about a task**: `message --task <id> …`.
 - **Details** go in a file: `--link file:<path>`; a text has at most 4 KiB.
-- Jun records each agent session that adds or changes a task in its `sessions`, with its role, for anyone to follow the work back. A goal's state is for whoever judges its outcome: the user, or the lead they ask.
+- Jun records each agent session that adds or changes a task in its `sessions`, with its role, for anyone to follow the work back.
+
+Who creates goals and tasks, and who ends them, is in `jun-workflow`.
 
 ```sh
 "$JUN_BIN" tool task 8 | jq -r '.goals[] | "G\(.id) \(.title): \(.outcome)"'
@@ -230,8 +233,6 @@ The new terminal belongs to your project, or the one named, and has no tab: foll
 ```
 
 A session the user started and hands to you joins you itself: when the user tells you to work for terminal 3, run `join 3`. `leave` ends it; so does either terminal ending. A lead is a mark, not a lock: anyone may still `send` to your agents. To lead a team, hearing when its agents wait or seem stuck, follow the `jun-lead` skill.
-
-**Report to your lead.** When you have a `lead`, take to it with `send` what needs a decision, and your result when you finish, rather than `message`: your lead decides what it can and tells the user the rest. Answer the user you are talking with in your reply, as before.
 
 **Hear of changes as they happen.** For an event, use `watch`, not a short loop:
 

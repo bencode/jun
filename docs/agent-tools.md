@@ -6,10 +6,11 @@ Programs in Jun's terminals, agents above all, can ask the Jun that runs them ab
 
 ## As a skill
 
-Two skills build on these tools, in the [Agent Skills](https://agentskills.io) format, which Claude Code, Codex, Pi and Antigravity CLI read:
+Three skills build on these tools, in the [Agent Skills](https://agentskills.io) format, which Claude Code, Codex, Pi and Antigravity CLI read:
 
 - [`jun-tools`](../skills/jun-tools/SKILL.md) teaches an agent the tools: when to use them, the common work, and the pitfalls.
 - [`jun-lead`](../skills/jun-lead/SKILL.md) makes an agent a team's lead: it hears when the agents it leads wait for you or seem stuck, decides what it can, and brings you the rest in Messages, one message a matter.
+- [`jun-workflow`](../skills/jun-workflow/SKILL.md) is how a team works toward your goals: goals, tasks and messages, handing out work, bringing you what you must decide, and keeping the running roles across a restart.
 
 Install them for your user with the [skills](https://github.com/vercel-labs/skills) CLI:
 
@@ -108,7 +109,7 @@ A name is a role: an entity that lasts, and the sessions that took it are its me
 
 `roles` lists each role with `name`, `lead` (the role it reports to, if any), `open`, `terminal` (the running one of that name, if any), `count` (its sessions) and `last`, its latest session: `agent`, `id`, `home` (the agent's directory, when not its default), `dir`, `at`, when it took the role, and `resume`, the shell command that resumes it, as Sessions resumes one, with the settings' `claude.configDirs` command for its directory. `roles <name>` gives that role with its latest `sessions`, the latest first, 20 unless `--limit` says, and `roles --mine` the same for the role of the caller's session, or an empty array. `roles --team <name>` gives that role, then the roles reporting to it; `roles --open` the open roles no running terminal has, each lead before the roles reporting to it.
 
-Jun brings no role back itself. To resume one, run its `resume` in its `dir`, with `jun tool run`; the agent then takes its name back with `roles --mine` and joins its lead. The jun-tools skill says how, for a role, a team or all that was open.
+Jun brings no role back itself. To resume one, run its `resume` in its `dir`, with `jun tool run`; the agent then takes its name back with `roles --mine` and joins its lead. The jun-tools skill says how, for a role, a team or all that was open; jun-workflow says which to bring back after a restart.
 
 Jun does not read the sessions: the [jun-tools](#as-a-skill) skill tells an agent where each agent keeps them and how much of them to read.
 
