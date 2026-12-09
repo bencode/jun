@@ -1,7 +1,8 @@
 package tool
 
 const usage = "usage: jun tool help | terminals | watch |\n" +
-	"  terminals update <id> [--name <name>] [--every <every>] [--at <HH:MM>] [--text <text>] [--no-timer] |\n" +
+	"  terminals update <id> [--name <name>] [--every <every>] [--at <HH:MM>] [--text <text>] [--no-timer]\n" +
+	"    [--lead <id> | --no-lead] |\n" +
 	"  screen <id> [--lines N] | open <target> [--in <perspective>] [--peek] | close <target> | back | forward |\n" +
 	"  send <id> <text> | send <id> - | message [--title <title>] [--kind <kind>] [--link <resource>] [<text|->] |\n" +
 	"  message | message update <id> [--kind <kind>] [--task <id>] [<text|->] | message delete <id> |\n" +
@@ -36,6 +37,7 @@ Run it as "$JUN_BIN" tool …, which works whatever PATH says.
       A name the user gives an agent is its name here: find its id by it.
   jun tool terminals update <id> [--name <name>] [--every <every>]
                                  [--at <HH:MM>] [--text <text>] [--no-timer]
+                                 [--lead <id> | --no-lead]
       Changes the terminal, each option once, in any order; any terminal
       may change any running one. Prints nothing.
       --name    names it, for the user and agents to call its agent by, in
@@ -50,6 +52,11 @@ Run it as "$JUN_BIN" tool …, which works whatever PATH says.
                 ends and Jun quits; naming a terminal a role's name, when
                 no running terminal has it, takes that role on. A
                 terminal whose agent ends gives up a name that is a role.
+                A role's name given another terminal, as to bring the
+                role back after its session is resumed there, needs an
+                agent in it: the role is open, and the terminal is led
+                by the running terminal of the role's lead, or by none.
+                Only an agent naming itself adds its session to the role.
       --every   sets its timer, in place of any before, for the agent in it
                 to be signaled every interval, as loop's: first after one
                 interval, or at --at.
@@ -59,6 +66,10 @@ Run it as "$JUN_BIN" tool …, which works whatever PATH says.
                 500 bytes: [jun-timer 30m] <text>, or [jun-timer 15:00]
                 <text> for one that fires once.
       --no-timer drops the timer.
+      --lead    makes the agent in that terminal its lead, as join does for
+                the caller, with the same refusals; its role's lead too,
+                when its name is a role. It wins over the lead --name sets.
+      --no-lead drops its lead, and its role's, as leave does.
       A timer needs an agent in the terminal. Jun signals it once it is
       due and the agent idle, with nothing in its input: a signal missed
       while it works comes once, when it is done. Jun forgets names and

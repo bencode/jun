@@ -54,7 +54,8 @@ const (
 	OpLeave         Op = "leave"       // drops the caller's lead
 	// OpUpdateTerminal names the terminal of Request.Terminal Request.Name,
 	// or drops its name for none; sets its timer, from Request.Every,
-	// Request.At and Request.Text, or drops it with Request.NoTimer.
+	// Request.At and Request.Text, or drops it with Request.NoTimer; makes
+	// Request.Lead its lead, or drops its lead with Request.NoLead.
 	OpUpdateTerminal Op = "update-terminal"
 	// OpRoles lists the roles; with Request.Name, that role and its
 	// latest sessions; with Request.Team, a role and the ones it leads;
@@ -214,6 +215,8 @@ type Request struct {
 	Away     bool      `json:"away,omitempty"`    // roles: the open roles no running terminal has
 	At       time.Time `json:"at,omitzero"`       // update-terminal: when a timer first fires
 	NoTimer  bool      `json:"noTimer,omitempty"` // update-terminal: drops the terminal's timer
+	Lead     uint64    `json:"lead,omitempty"`    // update-terminal: the terminal to lead it, as if it joined that one
+	NoLead   bool      `json:"noLead,omitempty"`  // update-terminal: drops its lead, as if it left
 	Item     *Item     `json:"item,omitempty"`    // goal and task ops
 	Filter   *Filter   `json:"filter,omitempty"`  // goals, tasks
 	Task     int       `json:"task,omitempty"`    // message, update-message: the task it is about

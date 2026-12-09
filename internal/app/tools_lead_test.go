@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -64,7 +65,7 @@ func TestLeadsFromRunAndJoinLastWhileTheLeadRuns(t *testing.T) {
 	}{
 		{worker, shell.ID, fmt.Sprintf("terminal %d runs no agent", shell.ID)},
 		{lead, lead.ID, "a terminal cannot join itself"},
-		{lead, ran, fmt.Sprintf("terminal %d is led by you", ran)},
+		{lead, ran, fmt.Sprintf("terminal %d is led by terminal %d", ran, lead.ID)},
 	} {
 		if err := join(refused.from, refused.to); err == nil || err.Error() != refused.want {
 			t.Fatalf("join %d from %d: %v, want %q", refused.to, refused.from.ID, err, refused.want)
@@ -93,5 +94,88 @@ func TestLeadsFromRunAndJoinLastWhileTheLeadRuns(t *testing.T) {
 	a.reapExitedTerminals(0)
 	if _, ok := a.leads[ran]; ok {
 		t.Fatal("a lead that ended is kept")
+	}
+}
+
+func TestNamingAnotherTerminalARoleRestoresItsLead(t *testing.T) {
+	config := filepath.Join(t.TempDir(), "config.json")
+	sessions := tool.Sessions{Claude: tool.AgentSession{ID: "s1"}, Codex: tool.AgentSession{ID: "s2"},
+		Pi: tool.AgentSession{ID: "s3", Path: "/p/s3.jsonl"}}
+	run := func() (*app, []*terminal.Session) {
+		a, _, ts := agentsApp(t)
+		a.restoreRoles(config)
+		return a, ts
+	}
+	update := func(a *app, by, s *terminal.Session, req tool.Request) error {
+		req.Op, req.Terminal, req.Sessions = tool.OpUpdateTerminal, uint64(s.ID), sessions
+		return a.toolUpdateTerminal(req, shellOf(t, by))
+	}
+	name := func(a *app, by, s *terminal.Session, name string) error {
+		return update(a, by, s, tool.Request{Name: &name})
+	}
+	role := func(a *app, name string) tool.Role {
+		t.Helper()
+		list, err := a.toolRoles(tool.Request{Op: tool.OpRoles, Name: &name, Limit: 1})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return list[0]
+	}
+
+	// The roles, as their agents name themselves: 狄仁杰 reports to 福尔摩斯,
+	// 宋慈 to none.
+	a, ts := run()
+	holmes, di, song := ts[0], ts[1], ts[2]
+	for s, n := range map[*terminal.Session]string{holmes: "福尔摩斯", di: "狄仁杰", song: "宋慈"} {
+		if err := name(a, s, s, n); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := a.toolJoin(tool.Request{Op: tool.OpJoin, Terminal: uint64(holmes.ID)}, shellOf(t, di)); err != nil {
+		t.Fatal(err)
+	}
+
+	// Jun again: whoever brings them back names them, and each is led as
+	// its role is, in place of the terminal that ran it.
+	a, ts = run()
+	holmes, di, song = ts[0], ts[1], ts[2]
+	if err := name(a, holmes, holmes, "福尔摩斯"); err != nil {
+		t.Fatal(err)
+	}
+	a.leads[di.ID], a.leads[song.ID] = song.ID, holmes.ID
+	if err := name(a, song, di, "狄仁杰"); err != nil {
+		t.Fatal(err)
+	}
+	if err := name(a, holmes, song, "宋慈"); err != nil {
+		t.Fatal(err)
+	}
+	if r := role(a, "狄仁杰"); a.lead(di.ID) != holmes.ID || !r.Open || r.Terminal != uint64(di.ID) || r.Lead != "福尔摩斯" {
+		t.Fatalf("狄仁杰 led by %d: %+v", a.lead(di.ID), r)
+	}
+	if r := role(a, "宋慈"); a.lead(song.ID) != 0 || !r.Open || r.Lead != "" {
+		t.Fatalf("宋慈 led by %d: %+v", a.lead(song.ID), r)
+	}
+
+	// --lead and --no-lead change another's lead, and its role's.
+	if err := update(a, holmes, song, tool.Request{Lead: uint64(di.ID)}); err != nil {
+		t.Fatal(err)
+	}
+	if r := role(a, "宋慈"); a.lead(song.ID) != di.ID || r.Lead != "狄仁杰" {
+		t.Fatalf("--lead: led by %d, %+v", a.lead(song.ID), r)
+	}
+	if err := update(a, holmes, song, tool.Request{NoLead: true}); err != nil {
+		t.Fatal(err)
+	}
+	if r := role(a, "宋慈"); a.lead(song.ID) != 0 || r.Lead != "" {
+		t.Fatalf("--no-lead: led by %d, %+v", a.lead(song.ID), r)
+	}
+
+	// A role's name goes to an agent, and to no terminal another holds.
+	delete(a.agents, song.ID)
+	if err := name(a, holmes, song, "宋慈"); err == nil || !strings.Contains(err.Error(), "runs no agent") {
+		t.Fatalf("a role's name to a shell: %v", err)
+	}
+	if err := name(a, holmes, di, "宋慈"); err == nil || !strings.Contains(err.Error(), "is terminal") {
+		t.Fatalf("a name another holds: %v", err)
 	}
 }
