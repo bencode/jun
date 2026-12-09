@@ -17,15 +17,14 @@ Your members are only those that report to you: one that leads others answers fo
 
 ## Who decides
 
-- **Your members come to you** with `send`, for a decision or with their result, as `jun-tools` tells them.
-- **What you can decide, you decide**, and `send` it back to the member.
-- **Only what the user must decide goes to them**, in Messages in Global: `message --kind ask --task <task id> --link terminal:<member's id>`, for a click to take them to that member, and the task to show it waits on them. Call it by its name: `Feynman (#52) asks to open a PR`.
-- **When you have a lead yourself**, bring it to your lead with `send` instead, as `jun-tools` says.
-- **While the user talks with you**, still send the `ask`: Messages is the list of what waits on them, and a reply scrolls away. Mention it in your reply too if it helps.
+The flow is `jun-workflow`'s: your members bring you decisions and results, you decide what you can, and only what the user must decide goes to them, as an `ask` on its task. As a lead:
+
+- **What you decide**, `send` back to the member.
+- **An ask about a member** gets `--link terminal:<member's id>`, for a click to take the user to that member. Call it by its name: `Feynman (#52) asks to open a PR`.
 
 ## One message a matter
 
-A matter keeps one message from start to end.
+A matter keeps one message from start to end, as `jun-workflow` says.
 
 1. Before you send one, look for one not done about the same member. Jun keeps a link to a named member as `role:<its name>`, which lasts across runs:
 
