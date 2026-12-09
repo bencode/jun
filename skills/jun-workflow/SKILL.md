@@ -46,4 +46,4 @@ Before Jun or the machine restarts, save the roles that run: those in `roles` wi
 "$JUN_BIN" tool terminals > running-terminals.json
 ```
 
-After the restart, bring back only those, leads before the roles reporting to them, as `jun-tools` says under **Bring roles back**. `roles --open` also lists roles that stopped long ago: do not bring them all back.
+After the restart, bring back only those, leads before the roles reporting to them, for each to find its lead running: start each and name its terminal, as `jun-tools` says under **Bring roles back**. No message to each agent is needed. `roles --open` also lists roles that stopped long ago: do not bring them all back.

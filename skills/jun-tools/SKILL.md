@@ -42,6 +42,7 @@ When a command fails, its error says what to do next: follow it.
 |---|---|
 | `terminals` | Jun's terminals as JSON: `id`, `name`, `project`, `dir`, `title`, `agent` (`claude`, `codex`, `pi`, `agy`), `status`, `self`, `lead`, `timer` |
 | `terminals update <id> --name <name>` | Names that terminal, for the user and agents to call it by; `--name ''` drops the name. Naming your own terminal gives the role of that name your session |
+| `terminals update <id> --lead <id>` / `… --no-lead` | Makes the agent in the second terminal that terminal's lead, as `join` does for you / drops its lead, as `leave` does |
 | `roles` / `roles --mine` / `roles <name> [--limit <n>]` | The roles as JSON: `name`, `lead`, `open`, `terminal`, `count`, `last` / the role of your session / that role with its latest `sessions`, 20 unless `--limit` says |
 | `roles --team <name>` / `roles --open` | That role, then the roles reporting to it / the open roles no running terminal has, leads first |
 | `terminals update <id> --every <every> \| --at <HH:MM> [--text <text>]` / `… --no-timer` | Sets that terminal's timer, which signals its agent on a schedule, or drops it |
@@ -108,11 +109,12 @@ A name is one line of at most 64 bytes, not a number, and no other running termi
 
 Your role keeps its lead: `join` makes the role of the terminal you join your role's lead, and `leave` drops it. A role is `open` from when you name yourself until you end; one still open after Jun quit was at work then.
 
-**Name another agent.** A name you give another terminal lasts while it runs, with no memory. For a role, ask the agent to name itself, with the name if the user chose one, once `terminals` shows its `agent`:
+**Name another agent.** A name you give another terminal lasts while it runs. A role's name, given a terminal once `terminals` shows its `agent`, makes it that role: the role is open, and Jun leads the terminal as the role is led. Only the agent naming itself adds its session to the role's memory: for a new role, ask the agent to name itself, with the name if the user chose one:
 
 ```sh
 id=$("$JUN_BIN" tool run --project web claude)
 "$JUN_BIN" tool send "$id" 'Name yourself Euler, as jun-tools says.'
+"$JUN_BIN" tool terminals update 9 --lead 4     # terminal 4 now leads terminal 9
 ```
 
 **Read a role's memory.** `roles <name> --limit 3` gives its latest sessions, the latest first: `agent`, `id`, `home`, `dir` and `at`, when it took the role. Find each one's file by its id, in its `home` when it has one, else the agent's default directory:
@@ -128,17 +130,18 @@ Read the end of the latest: its last prompts and replies say what the role was d
 
 **Bring roles back.** Jun does not resume roles itself; do it when the user asks. Each session in `roles` has `resume`, the command that resumes it, and `dir`, where it ran.
 
-- **A role**: run its latest session's `resume` in its `dir`, in the project the user names or the one `terminals` shows for that `dir`. The agent finds its name with `roles --mine` and joins its lead, as **Name yourself** says; to be sure, send it that once `terminals` shows its `agent`.
+- **A role**: run its latest session's `resume` in its `dir`, in the project the user names or the one `terminals` shows for that `dir`. Once `terminals` shows its `agent`, give the terminal the role's name: the session is already the role's, and Jun leads it as the role is led. The agent need do nothing.
 - **A team**: `roles --team <lead>`. Bring the lead back first, then the others, for them to find their lead running.
 - **All that was open**: `roles --open` lists the open roles no terminal has, leads first: bring each back in that order. Ask the user before starting many. It also lists roles that stopped long ago: after a restart, bring back the roles saved before it, as `jun-workflow` says.
 
 ```sh
 r=$("$JUN_BIN" tool roles 狄仁杰 --limit 1)
 id=$("$JUN_BIN" tool run --project web --dir "$(jq -r '.[0].last.dir' <<<"$r")" "$(jq -r '.[0].last.resume' <<<"$r")")
-"$JUN_BIN" tool send "$id" 'You are resumed: take your name back and join your lead, as jun-tools says.'
+until [ -n "$("$JUN_BIN" tool terminals | jq -r ".[] | select(.id == $id) | .agent // empty")" ]; do sleep 2; done
+"$JUN_BIN" tool terminals update "$id" --name 狄仁杰
 ```
 
-A role you start this way reports to you while it runs, but keeps the lead it had: joining its lead puts that back. Codex otherwise runs in its shared background server, whose commands get the variables of the terminal that started it: append `--no-daemon` to a Codex `resume` for its commands to find their own terminal.
+A role you start reports to you until you name it, which gives it its role's lead, or none. Codex otherwise runs in its shared background server, whose commands get the variables of the terminal that started it: append `--no-daemon` to a Codex `resume` for its commands to find their own terminal.
 
 **See how it is going.** `screen <id> --lines 80`. The text includes the agent's frames, status bar and input box; its last reply is near the bottom.
 

@@ -26,7 +26,7 @@ Or copy the folders in `skills/` to `~/.claude/skills/` for Claude Code (`$CLAUD
 |---|---|
 | `jun tool help` | The commands, fields, environment and exit status |
 | `jun tool terminals` | Jun's running terminals, as a JSON array, by id |
-| `jun tool terminals update <id> [--name <name>] [--every <every>] [--at <HH:MM>] [--text <text>] [--no-timer]` | Names the terminal, or drops its name for `''`; sets or drops its timer. Prints nothing. |
+| `jun tool terminals update <id> [--name <name>] [--every <every>] [--at <HH:MM>] [--text <text>] [--no-timer] [--lead <id> \| --no-lead]` | Names the terminal, or drops its name for `''`; sets or drops its timer; sets or drops its lead. Prints nothing. |
 | `jun tool roles` / `roles --mine` / `roles --open` / `roles --team <name>` / `roles <name> [--limit <n>]` | The [roles](#roles), as a JSON array, by name / the role of the caller's session / the open roles no terminal has, leads first / a role and the roles reporting to it / that role with its latest sessions |
 | `jun tool watch` | Agents' status as it changes, as JSON, a line each, until it ends |
 | `jun tool screen <id> [--lines N]` | The last N lines of the terminal's text, as plain text |
@@ -87,29 +87,29 @@ Terminals with closed tabs are listed too: their shells keep running. Terminals 
 
 ### terminals update
 
-`terminals update <id>` changes a terminal: its name, its timer or both. Each option comes once, in any order. Any terminal may change any running one.
+`terminals update <id>` changes a terminal: its name, its timer, its lead, or any of them. Each option comes once, in any order. Any terminal may change any running one.
 
 `--name <name>` names a terminal, for you and agents to call it by, as in "hand this to Euler" or "what is Euler doing?". An agent finds the id in `terminals` by the name, then uses the id: the other commands take ids only.
 
-- **Who**: an agent names itself, which makes the name a [role](#roles); a lead may also name the terminals it runs. A new name takes the place of the one before; `--name ''` drops it.
+- **Who**: an agent names itself, which makes the name a [role](#roles); another may name it too, as to bring a role back. A new name takes the place of the one before; `--name ''` drops it.
 - **A name** is one line of at most 64 bytes, not a number, and no other running terminal's, whatever its case.
 - **Shown** in [Agents](agents-view.md#order-and-status), beside the terminal's number, and given as `name` by `terminals` and `watch`.
 - **It ends** with the terminal, or when Jun quits; a role stays. A name that is a role also ends when the agent in the terminal does, for the session resumed elsewhere to take it back.
 
 #### Roles
 
-A name is a role: an entity that lasts, and the sessions that took it are its memory. When an agent names its own terminal, Jun records the agent's session as the role's: Claude Code, Codex, Pi and Antigravity CLI give their commands its id, in `CLAUDE_CODE_SESSION_ID`, `CODEX_THREAD_ID`, `PI_SESSION_ID` and `ANTIGRAVITY_CONVERSATION_ID`, and `jun tool` sends it along, with the agent's directory when another than its default (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `PI_CODING_AGENT_DIR`, `ANTIGRAVITY_APP_DATA_DIR`) and Pi's session file (`PI_SESSION_FILE`). A name given to another agent's terminal records no session.
+A name is a role: an entity that lasts, and the sessions that took it are its memory. When an agent names its own terminal, Jun records the agent's session as the role's: Claude Code, Codex, Pi and Antigravity CLI give their commands its id, in `CLAUDE_CODE_SESSION_ID`, `CODEX_THREAD_ID`, `PI_SESSION_ID` and `ANTIGRAVITY_CONVERSATION_ID`, and `jun tool` sends it along, with the agent's directory when another than its default (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `PI_CODING_AGENT_DIR`, `ANTIGRAVITY_APP_DATA_DIR`) and Pi's session file (`PI_SESSION_FILE`). A role's name given to another agent's terminal records no session, but makes the terminal that role while it runs: the role is open, and the terminal is led by the running terminal of the role's lead, or by none. That is how a role comes back in the terminal its session was resumed in. Naming a terminal that runs no agent a role's name is refused.
 
 - **Kept** by Jun beside its configuration, read and changed only through `jun tool`. A role lasts while it has a session, across Jun's runs.
 - **Renamed**, the agent's session moves to the new role; `--name ''` takes it out. A role with no session left goes, and its name with it.
 - **Taken on**: naming a terminal a role's name that no running terminal has makes the agent's session part of that role. Do so to carry a role on, not by chance: look at `roles` first.
 - **Resumed**, a session keeps its id: `roles --mine` finds its role, for the agent to take the name back.
-- **Lead**: a role reports to another. `join` makes the caller's role report to the role of the terminal joined, none when that terminal's name is no role; `leave` drops it. The latest wins: a role that led the caller's, itself or through others, stops reporting to it. A role with no lead yet that its agent names, in a terminal led by a role's, reports to that role.
+- **Lead**: a role reports to another. `join` makes the caller's role report to the role of the terminal joined, none when that terminal's name is no role; `leave` drops it. `terminals update <id> --lead <lead>` and `--no-lead` do the same for another terminal. The latest wins: a role that led the caller's, itself or through others, stops reporting to it. A role with no lead yet that its agent names, in a terminal led by a role's, reports to that role.
 - **Open** from when an agent names itself a role until it ends in its shell, or the terminal is renamed. A terminal that ends, as when Jun quits, leaves its role open: it was at work then, and `roles --open` lists it to bring back.
 
 `roles` lists each role with `name`, `lead` (the role it reports to, if any), `open`, `terminal` (the running one of that name, if any), `count` (its sessions) and `last`, its latest session: `agent`, `id`, `home` (the agent's directory, when not its default), `dir`, `at`, when it took the role, and `resume`, the shell command that resumes it, as Sessions resumes one, with the settings' `claude.configDirs` command for its directory. `roles <name>` gives that role with its latest `sessions`, the latest first, 20 unless `--limit` says, and `roles --mine` the same for the role of the caller's session, or an empty array. `roles --team <name>` gives that role, then the roles reporting to it; `roles --open` the open roles no running terminal has, each lead before the roles reporting to it.
 
-Jun brings no role back itself. To resume one, run its `resume` in its `dir`, with `jun tool run`; the agent then takes its name back with `roles --mine` and joins its lead. The jun-tools skill says how, for a role, a team or all that was open; jun-workflow says which to bring back after a restart.
+Jun brings no role back itself. To resume one, run its `resume` in its `dir`, with `jun tool run`, then give the terminal the role's name once its agent runs: Jun leads it as the role is led. An agent resumed and left unnamed can also take its name back itself, with `roles --mine`, and join its lead. The jun-tools skill says how, for a role, a team or all that was open; jun-workflow says which to bring back after a restart.
 
 Jun does not read the sessions: the [jun-tools](#as-a-skill) skill tells an agent where each agent keeps them and how much of them to read.
 

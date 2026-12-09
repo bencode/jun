@@ -156,16 +156,22 @@ func (a *app) releaseRoles(next map[terminal.ID]agentInfo) {
 	}
 }
 
-// toolRoles answers roles: all of them by name; one with its latest
-// sessions; a team; the open ones no terminal has, leads first; or the
-// caller's.
-func (a *app) toolRoles(req tool.Request) ([]tool.Role, error) {
+// heldTerminals is the running terminal of each name, by its role key.
+func (a *app) heldTerminals() map[string]terminal.ID {
 	held := map[string]terminal.ID{}
 	for id, name := range a.names {
 		if s := a.terminals.Get(id); s != nil && !s.Exited() {
 			held[roles.Key(name)] = id
 		}
 	}
+	return held
+}
+
+// toolRoles answers roles: all of them by name; one with its latest
+// sessions; a team; the open ones no terminal has, leads first; or the
+// caller's.
+func (a *app) toolRoles(req tool.Request) ([]tool.Role, error) {
+	held := a.heldTerminals()
 	summary := func(r roles.Role) tool.Role { return a.toolRole(r, held, 0) }
 	limit := cmp.Or(req.Limit, tool.DefaultRoleSessions)
 	all := slices.SortedFunc(slices.Values(a.roles.Roles), func(x, y roles.Role) int {

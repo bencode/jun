@@ -235,7 +235,8 @@ func TestTerminalUpdateAndRolesOverTheSocket(t *testing.T) {
 		return Response{}
 	})
 	for _, args := range [][]string{{"terminals", "update", "3", "--name", " 达芬奇 "}, {"terminals", "update", "3", "--name", ""},
-		{"terminals", "update", "3", "--text", "看看新工单", "--every", "30m", "--name", "欧拉"}, {"terminals", "update", "3", "--no-timer"}} {
+		{"terminals", "update", "3", "--text", "看看新工单", "--every", "30m", "--name", "欧拉"}, {"terminals", "update", "3", "--no-timer"},
+		{"terminals", "update", "3", "--lead", "5", "--name", "欧拉"}, {"terminals", "update", "3", "--no-lead", "--no-timer"}} {
 		if code, out, _ := run(path, args...); code != 0 || out != "" {
 			t.Fatalf("%q: %d %q", args, code, out)
 		}
@@ -269,6 +270,7 @@ func TestTerminalUpdateAndRolesOverTheSocket(t *testing.T) {
 	want := []Request{{Op: OpUpdateTerminal, Terminal: 3, Name: ptr("达芬奇")}, {Op: OpUpdateTerminal, Terminal: 3, Name: ptr("")},
 		{Op: OpUpdateTerminal, Terminal: 3, Name: ptr("欧拉"), Every: 30 * time.Minute, Text: "看看新工单"},
 		{Op: OpUpdateTerminal, Terminal: 3, NoTimer: true},
+		{Op: OpUpdateTerminal, Terminal: 3, Name: ptr("欧拉"), Lead: 5}, {Op: OpUpdateTerminal, Terminal: 3, NoTimer: true, NoLead: true},
 		{Op: OpUpdateTerminal, Terminal: 3, Name: ptr("欧拉"), Sessions: sessions},
 		{Op: OpUpdateTerminal, Terminal: 3, Every: 5 * time.Minute},
 		{Op: OpRoles}, {Op: OpRoles, Name: ptr("欧拉"), Limit: DefaultRoleSessions}, {Op: OpRoles, Name: ptr("欧拉"), Limit: 3},

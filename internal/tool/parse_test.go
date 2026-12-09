@@ -59,6 +59,8 @@ func TestMainUsage(t *testing.T) {
 		{"terminals", "update", "3", "--every", "5m", "--every", "1h"}, {"terminals", "update", "3", "--no-timer", "--no-timer"},
 		{"terminals", "update", "3", "--every", "5m", "--text", "a\nb"},
 		{"terminals", "update", "3", "--every", "5m", "--text", strings.Repeat("x", MaxTimerText+1)},
+		{"terminals", "update", "3", "--lead", "0"}, {"terminals", "update", "3", "--lead", "x"}, {"terminals", "update", "3", "--lead"},
+		{"terminals", "update", "3", "--lead", "5", "--no-lead"}, {"terminals", "update", "3", "--no-lead", "--no-lead"},
 	} {
 		if code, _, stderr := run("/nowhere", args...); code != 2 || !strings.Contains(stderr, usage) {
 			t.Errorf("%q: exit %d, %q", args, code, stderr)
