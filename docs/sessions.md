@@ -53,6 +53,6 @@
   - opens a terminal in the session's directory;
   - runs `claude --resume <id>`, `codex resume <id>`, `pi --session <file>` or `agy --resume <id>` there.
 - **Sessions from another folder** resume with `CLAUDE_CONFIG_DIR` (for Claude Code) or `ANTIGRAVITY_APP_DATA_DIR` (for Antigravity CLI) set to that folder, such as `CLAUDE_CONFIG_DIR='…' claude --resume <id>` or `ANTIGRAVITY_APP_DATA_DIR='…' agy --resume <id>`. The default folder needs no prefix.
-- **A folder with a `command`** in `claude.configDirs` resumes its sessions with that command, such as `reclaude --resume <id>`: see [Settings](settings.md#keys).
+- **A folder with a `command`** in `claude.configDirs` resumes its sessions with that command, such as `claude-team --resume <id>`: see [Settings](settings.md#keys).
 - **Copy Session ID**, in the header or the context menu, copies the session's ID.
 - **A directory that no longer exists** cannot be resumed, and Jun says why.

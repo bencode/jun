@@ -135,10 +135,10 @@ Read the end of the latest: its last prompts and replies say what the role was d
 - **All that was open**: `roles --open` lists the open roles no terminal has, leads first: bring each back in that order. Ask the user before starting many. It also lists roles that stopped long ago: after a restart, bring back the roles saved before it, as `jun-workflow` says.
 
 ```sh
-r=$("$JUN_BIN" tool roles 狄仁杰 --limit 1)
+r=$("$JUN_BIN" tool roles Darwin --limit 1)
 id=$("$JUN_BIN" tool run --project web --dir "$(jq -r '.[0].last.dir' <<<"$r")" "$(jq -r '.[0].last.resume' <<<"$r")")
 until [ -n "$("$JUN_BIN" tool terminals | jq -r ".[] | select(.id == $id) | .agent // empty")" ]; do sleep 2; done
-"$JUN_BIN" tool terminals update "$id" --name 狄仁杰
+"$JUN_BIN" tool terminals update "$id" --name Darwin
 ```
 
 A role you start reports to you until you name it, which gives it its role's lead, or none. Codex otherwise runs in its shared background server, whose commands get the variables of the terminal that started it: append `--no-daemon` to a Codex `resume` for its commands to find their own terminal.

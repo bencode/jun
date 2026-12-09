@@ -1,13 +1,24 @@
 # Configuration and saved state
 
-Jun keeps two files. **Preferences** live in the settings file, which you edit. **State** lives in the layout file, which Jun writes.
+**Preferences** live in the settings file, which you edit. **State** lives in the layout file, which Jun writes, and in the files beside it.
 
 | File | Holds | Default location | Override |
 |---|---|---|---|
 | `settings.yaml` | language, theme, text size, reading width, Claude Code folders | `~/.config/jun/settings.yaml` | `JUN_SETTINGS_PATH` |
-| `config.json` | projects, perspectives, regions, tabs | `~/Library/Application Support/Jun/config.json` | `JUN_CONFIG_PATH` |
+| `config.json` | projects, perspectives, regions, tabs | macOS: `~/Library/Application Support/Jun/config.json`<br>Linux: `~/.config/Jun/config.json` | `JUN_CONFIG_PATH` |
 
-[Reviews](reviews.md) live in `reviews/`, in the directory of `config.json`, a file each. [Goals and tasks](agent-tools.md#goal-and-task) live in `goals.json`, and [Messages](agents-view.md#messages) in `messages.json`, in the same directory; Jun reads them at startup only, so quit Jun before editing them by hand. Messages whose time is over go to `archive/messages-<month>.jsonl` there, a JSON object a line, which Jun only adds to.
+Beside `config.json`, in its directory:
+
+| File | Holds |
+|---|---|
+| `roles.json` | [roles](agents-view.md#names-and-roles): their sessions, leads and timers |
+| `goals.json` | [goals and tasks](agent-tools.md#goal-and-task) |
+| `messages.json` | [messages](agents-view.md#messages) |
+| `archive/messages-<month>.jsonl` | messages whose time is over, a JSON object a line, which Jun only adds to |
+| `loops.json` | running [loops](agent-tools.md#run-and-loop), started again when Jun starts |
+| `reviews/` | [reviews](reviews.md), a file each |
+
+Jun reads them at startup only, so quit Jun before editing them by hand.
 
 - The settings file is described in [Settings](settings.md).
 - In both overrides, a relative path resolves against the directory Jun was launched from.
@@ -30,7 +41,7 @@ Jun keeps two files. **Preferences** live in the settings file, which you edit. 
 
 ## What it does not save
 
-- Running processes and their output. Every saved terminal tab starts a fresh shell on the next launch; see [Terminals](terminals.md#quitting-and-restarting).
+- Running processes and their output. Every saved terminal tab starts a fresh shell on the next launch; see [Terminals](terminals.md#quitting-and-restarting). Loops, in `loops.json`, and the timers of roles, in `roles.json`, come back; other timers end.
 - Closed tabs, scroll offsets, and the window's size and position.
 
 ## How Jun saves

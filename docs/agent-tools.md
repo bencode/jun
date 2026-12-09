@@ -288,8 +288,8 @@ Goals and tasks are what the user means to get done, kept in `goals.json` beside
 
 ```sh
 "$JUN_BIN" tool goal add --outcome 'Agents use goals in Jun' --period 2026-W48 'Goals and tasks'
-"$JUN_BIN" tool task add --goal 3 --owner 高斯 'Write the model and the tools'
-"$JUN_BIN" tool task update 8 --owner 高斯 --state doing
+"$JUN_BIN" tool task add --goal 3 --owner Gauss 'Write the model and the tools'
+"$JUN_BIN" tool task update 8 --owner Gauss --state doing
 "$JUN_BIN" tool task 8 | jq '.goals[].title'
 ```
 
@@ -311,7 +311,7 @@ Goals and tasks are what the user means to get done, kept in `goals.json` beside
 `goal` and `task` list the open goals and the tasks not ended: `--all` lists them all, `--state` those in the states given, again for more. The other options narrow the list, all together: `--owner` and `--project`, whatever their case; `--goal <id>`, that goal's tasks and those of the goals under it; `--match <text>`, in the title, outcome or text, whatever its case. A list leaves out a task's `text` and `sessions`; `task <id>` has them.
 
 ```sh
-"$JUN_BIN" tool task --owner 高斯
+"$JUN_BIN" tool task --owner Gauss
 "$JUN_BIN" tool task --all | jq -c '.[] | select(.endedAt >= "2026-11-24")'
 ```
 
@@ -324,10 +324,10 @@ Goals and tasks are what the user means to get done, kept in `goals.json` beside
   ],
   "tasks": [
     {
-      "id": 8, "goal": 3, "title": "Write the model and the tools", "project": "jun", "owner": "高斯", "state": "doing",
+      "id": 8, "goal": 3, "title": "Write the model and the tools", "project": "jun", "owner": "Gauss", "state": "doing",
       "createdAt": "2026-11-24T10:05:00+08:00", "startedAt": "2026-11-24T10:06:00+08:00",
       "sessions": [
-        { "role": "高斯", "agent": "claude", "id": "4f6e2a10-…", "dir": "/Users/me/work/jun", "at": "2026-11-24T10:05:00+08:00", "resume": "claude --resume 4f6e2a10-…" }
+        { "role": "Gauss", "agent": "claude", "id": "4f6e2a10-…", "dir": "/Users/me/work/jun", "at": "2026-11-24T10:05:00+08:00", "resume": "claude --resume 4f6e2a10-…" }
       ]
     }
   ]

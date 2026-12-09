@@ -10,7 +10,7 @@ A project is a local directory. The project rail, at the window's left edge, lis
   - ⌘K, then type a directory such as `~/work/`. Tab goes into the highlighted directory, and Enter opens it.
   - ⌘O, **File → Open Project…** or the rail's **+** open the palette at `~/`. **Browse…** opens the system folder picker.
   - Drag a directory from Finder onto the rail, one at a time. A file dragged to a region opens in a tab instead: see [Files](files.md#files-outside-the-project).
-  - From a terminal, run `jun <directory>`, such as `jun .`. This needs the [`jun` alias](../README.md#optional-jun-command). `jun <file>` shows the file in a read-only tab of the current project instead.
+  - From a terminal, run `jun <directory>`, such as `jun .`. This needs the [`jun` alias](../README.md#optional-jun-command-on-macos). `jun <file>` shows the file in a read-only tab of the current project instead.
 - **Name**: the directory's name. Jun asks for another one only when that name is already taken.
 - **Already open**: opening the same directory again selects its project.
 - **A new project** starts with one perspective, **Work**, which shows its side bar and one terminal in the project's directory.
@@ -51,7 +51,7 @@ A perspective is a named layout within a project, such as one for working and on
 |---|---|---|---|
 | Columns (1–3) | center | tabs: terminals, files, sessions, diffs, settings | the perspective |
 | Bottom | below the columns | tabs, like a column | the perspective |
-| Side bar | left of the columns | **Sessions**, **Files**, and when shown **[Reviews](reviews.md)** (fixed) | the perspective |
+| Side bar | left of the columns | **Sessions**, **Files**, **[Skills](skills.md)**, and when shown **[Reviews](reviews.md)** (fixed) | the perspective |
 | Global | right of the columns | **Agents**, [Tasks](agents-view.md#tasks) and [Messages](agents-view.md#messages) (fixed), shown together | every project |
 
 - **Columns**: each column's **⋯** offers **Add Column to Right** and **Remove This Column**.
