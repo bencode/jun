@@ -2,6 +2,7 @@ package app
 
 import (
 	"errors"
+	"fmt"
 	"maps"
 	"slices"
 
@@ -17,6 +18,8 @@ func (a *app) reapExitedTerminals(focused layout.ViewID) bool {
 	maps.DeleteFunc(a.leads, func(led, lead terminal.ID) bool { return slices.Contains(closed, led) || slices.Contains(closed, lead) })
 	maps.DeleteFunc(a.names, func(id terminal.ID, _ string) bool { return slices.Contains(closed, id) })
 	maps.DeleteFunc(a.timers, func(id terminal.ID, _ agentTimer) bool { return slices.Contains(closed, id) })
+	beforeLoops := len(a.loops)
+	maps.DeleteFunc(a.loops, func(id terminal.ID, _ loop) bool { return slices.Contains(closed, id) })
 	var destination layout.RegionID
 	modal := a.palette.open || a.projectForm.open || a.perspectiveForm.open || a.projectRename.open || a.confirmation.open || a.errorOpen ||
 		a.persistence != nil && a.persistence.errorOpen
@@ -26,6 +29,11 @@ func (a *app) reapExitedTerminals(focused layout.ViewID) bool {
 		}
 	}
 	errs := []error{cleanupErr}
+	if len(a.loops) != beforeLoops {
+		if err := a.saveLoops(); err != nil {
+			errs = append(errs, fmt.Errorf("%s: %w", a.text("Loops not kept", "loop 未保存"), err))
+		}
+	}
 	changed := false
 	for view, session := range a.bindings {
 		if !slices.Contains(closed, session) {

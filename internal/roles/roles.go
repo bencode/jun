@@ -13,10 +13,19 @@ import (
 // Role is a name that lasts. Its lead is another role's ID, 0 for none;
 // it is open from when an agent takes the name until the agent ends.
 type Role struct {
-	ID   int    `json:"id"`
-	Name string `json:"name"`
-	Lead int    `json:"lead"`
-	Open bool   `json:"open"`
+	ID    int    `json:"id"`
+	Name  string `json:"name"`
+	Lead  int    `json:"lead"`
+	Open  bool   `json:"open"`
+	Timer *Timer `json:"timer,omitempty"`
+}
+
+// Timer is a role's timer as set: never rewritten as it fires.
+type Timer struct {
+	Every string    `json:"every,omitempty"`
+	From  time.Time `json:"from,omitzero"`
+	At    time.Time `json:"at,omitzero"`
+	Text  string    `json:"text,omitempty"`
 }
 
 // Session is one of a role's activities: an agent's session, as the agent
@@ -175,6 +184,29 @@ func SetOpen(b Book, name string, open bool) Book {
 	return update(b, name, func(r Role) Role { r.Open = open; return r })
 }
 
+// SetTimer sets the named role's timer definition, or drops it for nil.
+func SetTimer(b Book, name string, t *Timer) Book {
+	i := slices.IndexFunc(b.Roles, func(r Role) bool { return Key(r.Name) == Key(name) })
+	if i < 0 || sameTimer(b.Roles[i].Timer, t) {
+		return b
+	}
+	b.Roles = slices.Clone(b.Roles)
+	if t != nil {
+		copy := *t
+		b.Roles[i].Timer = &copy
+	} else {
+		b.Roles[i].Timer = nil
+	}
+	return b
+}
+
+func sameTimer(a, b *Timer) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return a.Every == b.Every && a.From.Equal(b.From) && a.At.Equal(b.At) && a.Text == b.Text
+}
+
 // update is the book with the named role changed; the same book when it
 // is no role or stays as it was.
 func update(b Book, name string, change func(Role) Role) Book {
@@ -242,6 +274,28 @@ func Check(b Book) error {
 		if r.Lead != 0 && (!ids[r.Lead] || leads(b, r.ID, r.Lead)) {
 			return fmt.Errorf("role %q: lead %d is no role it can report to", r.Name, r.Lead)
 		}
+		if r.Timer != nil {
+			if err := checkTimer(*r.Timer); err != nil {
+				return fmt.Errorf("role %q: timer: %w", r.Name, err)
+			}
+		}
+	}
+	return nil
+}
+
+func checkTimer(t Timer) error {
+	if t.Every != "" {
+		d, err := time.ParseDuration(t.Every)
+		if err != nil || d < time.Minute || d%time.Second != 0 {
+			return fmt.Errorf("interval %q is not whole seconds of at least 1m", t.Every)
+		}
+		if t.From.IsZero() || !t.At.IsZero() {
+			return fmt.Errorf("periodic timer needs from and no at")
+		}
+		return nil
+	}
+	if t.At.IsZero() || !t.From.IsZero() {
+		return fmt.Errorf("one-shot timer needs at and no from")
 	}
 	return nil
 }

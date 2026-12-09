@@ -72,16 +72,18 @@ Run it as "$JUN_BIN" tool …, which works whatever PATH says.
       --no-lead drops its lead, and its role's, as leave does.
       A timer needs an agent in the terminal. Jun signals it once it is
       due and the agent idle, with nothing in its input: a signal missed
-      while it works comes once, when it is done. Jun forgets names and
-      timers when the terminal ends or Jun quits; roles stay.
+      while it works comes once, when it is done. Jun forgets names when
+      the terminal ends or Jun quits; a role's timer is kept with the
+      role and restored when a terminal takes that role again.
   jun tool roles
       The roles, as a JSON array, by name: name, lead (the role it
       reports to, if any), open (an agent took it and has not ended;
       one still open after Jun quit was at work then), terminal (the
-      running one of that name, if any), count (its sessions) and last
-      (its latest session: agent, id, home (the agent's directory, when
-      not its default), dir, at, when it took the role, and resume, the
-      shell command that resumes it).
+      running one of that name, if any), timer (its saved timer
+      definition, if any: every and from, or at, and text), count (its
+      sessions) and last (its latest session: agent, id, home (the
+      agent's directory, when not its default), dir, at, when it took
+      the role, and resume, the shell command that resumes it).
   jun tool roles <name> [--limit <n>]
       That role, with its latest sessions in sessions, the latest first:
       20 unless --limit says.
@@ -271,11 +273,13 @@ project, with no tab unless asked for:
       interval (90s, 5m, 1h: at least 1m) after a run ends, with
       $SHELL -l -c, as a script runs: write absolute paths or $JUN_BIN.
       Each run shows its time and exit status there. Prints the loop's
-      id, its terminal's.
+      id, its terminal's. Loops are kept across Jun's runs and restarted
+      when Jun starts.
   jun tool loop
       The loops, as a JSON array: id, every, command, project, dir.
   jun tool loop cancel <id>
-      Ends the loop and its terminal; Control-C in it does too.
+      Ends the loop and its terminal, removing it from saved loops;
+      Control-C or closing its terminal does too.
   The words of a command are joined by spaces into one command line, as
   ssh joins them: quote a command whose own quotes must stay.
 

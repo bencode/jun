@@ -87,6 +87,8 @@ type app struct {
 	errorOpen       bool
 	agents          map[terminal.ID]agentInfo
 	loops           map[terminal.ID]loop        // by the terminal each runs in
+	loopsPath       string                      // the file loops are kept in; none: they are not
+	keptLoops       []storedLoop                // saved loops whose project was missing on restore
 	leads           map[terminal.ID]terminal.ID // each terminal's lead, by the terminal led
 	names           map[terminal.ID]string      // what agents call terminals, given with terminals update
 	roles           roles.Book                  // names that last, with their sessions
@@ -199,6 +201,9 @@ func Run() error {
 		a.watchPrefs()
 		a.startTools(path, stopAgents)
 		a.restoreTerminals()
+		if path != "" {
+			a.restoreLoops(path)
+		}
 		a.startAgentPoller(stopAgents)
 		a.focusCurrentPerspective()
 		a.window.Invalidate()

@@ -107,7 +107,7 @@ A name is a role: an entity that lasts, and the sessions that took it are its me
 - **Lead**: a role reports to another. `join` makes the caller's role report to the role of the terminal joined, none when that terminal's name is no role; `leave` drops it. `terminals update <id> --lead <lead>` and `--no-lead` do the same for another terminal. The latest wins: a role that led the caller's, itself or through others, stops reporting to it. A role with no lead yet that its agent names, in a terminal led by a role's, reports to that role.
 - **Open** from when an agent names itself a role until it ends in its shell, or the terminal is renamed. A terminal that ends, as when Jun quits, leaves its role open: it was at work then, and `roles --open` lists it to bring back.
 
-`roles` lists each role with `name`, `lead` (the role it reports to, if any), `open`, `terminal` (the running one of that name, if any), `count` (its sessions) and `last`, its latest session: `agent`, `id`, `home` (the agent's directory, when not its default), `dir`, `at`, when it took the role, and `resume`, the shell command that resumes it, as Sessions resumes one, with the settings' `claude.configDirs` command for its directory. `roles <name>` gives that role with its latest `sessions`, the latest first, 20 unless `--limit` says, and `roles --mine` the same for the role of the caller's session, or an empty array. `roles --team <name>` gives that role, then the roles reporting to it; `roles --open` the open roles no running terminal has, each lead before the roles reporting to it.
+`roles` lists each role with `name`, `lead` (the role it reports to, if any), `open`, `terminal` (the running one of that name, if any), `timer` (its saved [timer](#timers) definition, if any: `every` and `from`, or `at`, and `text`), `count` (its sessions) and `last`, its latest session: `agent`, `id`, `home` (the agent's directory, when not its default), `dir`, `at`, when it took the role, and `resume`, the shell command that resumes it, as Sessions resumes one, with the settings' `claude.configDirs` command for its directory. `roles <name>` gives that role with its latest `sessions`, the latest first, 20 unless `--limit` says, and `roles --mine` the same for the role of the caller's session, or an empty array. `roles --team <name>` gives that role, then the roles reporting to it; `roles --open` the open roles no running terminal has, each lead before the roles reporting to it.
 
 Jun brings no role back itself. To resume one, run its `resume` in its `dir`, with `jun tool run`, then give the terminal the role's name once its agent runs: Jun leads it as the role is led. An agent resumed and left unnamed can also take its name back itself, with `roles --mine`, and join its lead. The jun-tools skill says how, for a role, a team or all that was open; jun-workflow says which to bring back after a restart.
 
@@ -125,9 +125,10 @@ A timer wakes the agent in a terminal on a schedule, as a lead that looks for ne
 - **`--every <every>`** signals the agent every interval, written as `loop`'s: `90s`, `5m` or `1h`, at least `1m`. The first comes one interval on, or at `--at`.
 - **`--at <HH:MM>`** signals it once, at the next time the clock reads so, local time: today, or tomorrow once past. With `--every`, it is the first of them.
 - **`--text <text>`** follows the signal's tag, one line of at most 500 bytes. The signal is `[jun-timer 30m] <text>`, or `[jun-timer 15:00] <text>` for one that fires once.
-- **`--no-timer`** drops the timer. A new timer takes the place of the one before: a terminal has one at most.
-- **When**: once it is due, and the agent idle with nothing in its input. A signal missed while the agent works or you type in its input comes once, when it can; then the next is an interval on. One that fires once goes.
-- **Needs an agent** in the terminal to be set. Jun shows it in [Agents](agents-view.md#layout), and forgets it with the terminal, or when Jun quits.
+- **`--no-timer`** drops the timer, and clears a role's saved timer too. A new timer takes the place of the one before: a terminal has one at most.
+- **When**: once it is due, and the agent idle with nothing in its input. A signal missed while the agent works or you type in its input comes once, when it can; then the next is the next slot on its schedule. One that fires once goes from both the terminal and its role.
+- **Kept with a role**: when the terminal's name is a [role](#roles), Jun keeps the timer's definition (`every` + `from`, or `at`, and `text`) on the role in `roles.json`, without rewriting the file as periodic ticks fire. When a terminal takes that role again without setting a timer, Jun restores it: a periodic timer picks the next `from + k·every` slot after now (missed ticks during downtime are skipped); a one-shot timer whose `at` has passed fires once when the agent is idle, then clears. If the terminal already carries a timer when taking a role, its timer wins and overwrites the role's. A terminal whose name is not a role has its timer forgotten when the terminal ends or Jun quits.
+- **Needs an agent** in the terminal to be set. Jun shows it in [Agents](agents-view.md#layout).
 
 ### watch
 
@@ -348,7 +349,8 @@ Both run a command in a terminal of the caller's project, in `--dir`, by default
   - It runs with `$SHELL -l -c`, as a script runs: your login files apply, not `.zshrc`. Write absolute paths, or `"$JUN_BIN"`.
   - Each run shows in the loop's terminal with its time and exit status.
   - A loop's id is its terminal's, for `screen` and `open` too.
-- **Ending a loop**: `loop cancel <id>`, Control-C in its terminal, or quitting Jun. Loops are not saved.
+- **Kept across runs**: Jun saves running loops in `loops.json` beside [`config.json`](configuration.md) (without terminal ids) and restarts them in their project and directory when Jun starts. If a saved loop's project is missing, Jun reports an error and leaves the entry in `loops.json` untouched.
+- **Ending a loop**: `loop cancel <id>`, Control-C, or ending its terminal while Jun runs removes it from `loops.json`. Quitting Jun leaves saved loops untouched.
 
 Jun runs what it is asked: a loop may run `run`, or start another loop. A loop that sends to an agent wakes it as `send` does:
 

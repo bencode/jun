@@ -244,6 +244,9 @@ func (a *app) toolRole(r roles.Role, held map[string]terminal.ID, limit int) too
 	last := a.toolRoleSession(memory[len(memory)-1])
 	role := tool.Role{Name: r.Name, Lead: lead.Name, Open: r.Open, Terminal: uint64(held[roles.Key(r.Name)]),
 		Count: len(memory), Last: &last}
+	if r.Timer != nil {
+		role.Timer = &tool.RoleTimer{Every: r.Timer.Every, From: r.Timer.From, At: r.Timer.At, Text: r.Timer.Text}
+	}
 	for _, s := range slices.Backward(memory) {
 		if len(role.Sessions) == limit {
 			break
