@@ -233,10 +233,10 @@ func TestRestoreGivesFixedRegionsTheirPresets(t *testing.T) {
 	s := decodedLayout(t)
 	side := s.CurrentPerspective().Side
 	sessions := side.Views[0]
-	// Files before Sessions, and a placeholder an earlier preset had, selected.
+	// Files before Sessions, and a kind that does not belong in the side preset, selected.
 	files := &View{ID: 900, Kind: ViewTree, ProjectName: "Jun", Show: true}
-	skills := &View{ID: 901, Kind: ViewSkills, ProjectName: "Jun"}
-	side.Views, side.Active = []*View{files, sessions, skills}, skills.ID
+	extra := &View{ID: 901, Kind: ViewAgents, ProjectName: "Jun", Show: true}
+	side.Views, side.Active = []*View{files, sessions, extra}, extra.ID
 	s.Global.Views, s.Global.Active = nil, 0
 	if err := s.Restore(); err != nil {
 		t.Fatal(err)

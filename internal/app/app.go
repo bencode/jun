@@ -113,6 +113,8 @@ type app struct {
 	history         history.Scanner                   // agents' sessions, read once each as they change
 	sessionLists    map[string]*sessionList           // projects' agent sessions, by project directory
 	sessionViews    map[layout.ViewID]*sessionsViewState
+	skillLists      map[string]*skillList // projects' skills, by project directory
+	skillViews      map[layout.ViewID]*skillsViewState
 	transcripts     map[layout.ViewID]*transcriptState
 	diffs           map[layout.ViewID]*diffViewState
 	reviewRoot      string                 // where reviews live
@@ -130,8 +132,10 @@ func newApp(runtimeDir string) *app {
 		agents: map[terminal.ID]agentInfo{}, heldSends: map[terminal.ID][]string{}, watchers: map[chan tool.Event]bool{}, loops: map[terminal.ID]loop{}, leads: map[terminal.ID]terminal.ID{}, names: map[terminal.ID]string{}, timers: map[terminal.ID]agentTimer{}, ttys: map[terminal.ID]string{}, viewSizes: map[terminal.ID]ui.Rect{},
 		agentViews: map[layout.ViewID]*agentsViewState{}, repos: map[string]*repoState{}, trees: map[layout.ViewID]*filesViewState{},
 		fileViews: map[layout.ViewID]*fileViewState{}, previewTabs: map[layout.RegionID]layout.ViewID{},
-		sessionLists: map[string]*sessionList{}, sessionViews: map[layout.ViewID]*sessionsViewState{}, transcripts: map[layout.ViewID]*transcriptState{},
-		diffs: map[layout.ViewID]*diffViewState{}, reviewLists: map[string]*reviewList{}, reviewViews: map[layout.ViewID]*reviewsViewState{},
+		sessionLists: map[string]*sessionList{}, sessionViews: map[layout.ViewID]*sessionsViewState{},
+		skillLists: map[string]*skillList{}, skillViews: map[layout.ViewID]*skillsViewState{},
+		transcripts: map[layout.ViewID]*transcriptState{},
+		diffs:       map[layout.ViewID]*diffViewState{}, reviewLists: map[string]*reviewList{}, reviewViews: map[layout.ViewID]*reviewsViewState{},
 		reviewNotices: map[string]string{}, jumps: map[layout.ViewID]noteJump{}, drafts: map[layout.ViewID]*noteDraft{}}
 	a.terminals.OnEscape(a.peekEscaped)
 	return a

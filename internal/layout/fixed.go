@@ -13,12 +13,12 @@ const DefaultSideWidth float32 = 260
 // preset's views, in its order.
 var (
 	tabKinds     = []ViewKind{ViewTerminal, ViewFile, ViewDiff, ViewTranscript, ViewSettings, ViewReview, ViewAllTasks}
-	sidePreset   = []ViewKind{ViewSessions, ViewTree, ViewReviews}
+	sidePreset   = []ViewKind{ViewSessions, ViewTree, ViewSkills, ViewReviews}
 	globalPreset = []ViewKind{ViewAgents, ViewTasks, ViewMessages}
-	fixedKinds   = slices.Concat(sidePreset, globalPreset, []ViewKind{ViewSkills})
+	fixedKinds   = slices.Concat(sidePreset, globalPreset)
 	// shownKinds are the fixed views a region starts showing; any other
 	// waits to be shown. A side region always shows its own.
-	shownKinds = []ViewKind{ViewSessions, ViewTree, ViewAgents, ViewTasks, ViewMessages}
+	shownKinds = []ViewKind{ViewSessions, ViewTree, ViewSkills, ViewAgents, ViewTasks, ViewMessages}
 )
 
 // Fixed reports whether the region is Global or a side region.

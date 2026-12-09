@@ -138,7 +138,7 @@ func TestRestoreHidesReviewsAddedToAnEarlierLayout(t *testing.T) {
 	if err := s.Restore(); err != nil {
 		t.Fatal(err)
 	}
-	reviews := p.Side.Views[2]
+	reviews := p.Side.Views[len(p.Side.Views)-1]
 	if reviews.Kind != ViewReviews || reviews.Show || p.Side.Active == reviews.ID {
 		t.Fatalf("restored side region: %+v, active %d", reviews, p.Side.Active)
 	}
