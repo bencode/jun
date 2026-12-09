@@ -21,6 +21,7 @@ import (
 type loop struct {
 	every   time.Duration
 	command string
+	project string
 	dir     string
 }
 
@@ -59,6 +60,17 @@ func (a *app) toolRun(req tool.Request, callers []int) (terminal.ID, error) {
 	return s.ID, nil
 }
 
+// startLoop starts a terminal in project and dir running the command every
+// interval, with no tab, and records it in a.loops.
+func (a *app) startLoop(project, dir string, every time.Duration, command string) (terminal.ID, error) {
+	s, err := a.terminals.CreateRunning(project, dir, loopProgram(every, command), a.invalidate())
+	if err != nil {
+		return 0, err
+	}
+	a.loops[s.ID] = loop{every: every, command: command, project: project, dir: dir}
+	return s.ID, nil
+}
+
 // toolLoop starts a terminal of the caller's project running the command
 // every interval, with no tab.
 func (a *app) toolLoop(req tool.Request, callers []int) (terminal.ID, error) {
@@ -73,25 +85,33 @@ func (a *app) toolLoop(req tool.Request, callers []int) (terminal.ID, error) {
 	if err != nil {
 		return 0, err
 	}
-	s, err := a.terminals.CreateRunning(project, req.Dir, loopProgram(req.Every, req.Command), a.invalidate())
+	id, err := a.startLoop(project, req.Dir, req.Every, req.Command)
 	if err != nil {
 		return 0, err
 	}
-	a.loops[s.ID] = loop{every: req.Every, command: req.Command, dir: req.Dir}
-	return s.ID, nil
+	if err := a.saveLoops(); err != nil {
+		a.report(fmt.Errorf("%s: %w", a.text("Loops not kept", "loop 未保存"), err))
+	}
+	return id, nil
 }
 
 // toolLoops lists the loops whose terminals run, forgetting the others.
 func (a *app) toolLoops() []tool.Loop {
+	before := len(a.loops)
 	maps.DeleteFunc(a.loops, func(id terminal.ID, _ loop) bool {
 		s := a.terminals.Get(id)
 		return s == nil || s.Exited()
 	})
+	if len(a.loops) != before {
+		if err := a.saveLoops(); err != nil {
+			a.report(fmt.Errorf("%s: %w", a.text("Loops not kept", "loop 未保存"), err))
+		}
+	}
 	var result []tool.Loop
 	for _, id := range slices.Sorted(maps.Keys(a.loops)) {
 		l := a.loops[id]
 		result = append(result, tool.Loop{ID: uint64(id), Every: everyLabel(l.every), Command: l.command,
-			Project: a.terminals.Get(id).ProjectName, Dir: l.dir})
+			Project: l.project, Dir: l.dir})
 	}
 	return result
 }
@@ -101,7 +121,12 @@ func (a *app) toolLoops() []tool.Loop {
 func (a *app) toolCancelLoop(id terminal.ID) error {
 	s := a.terminals.Get(id)
 	if _, ok := a.loops[id]; !ok || s == nil || s.Exited() {
-		delete(a.loops, id)
+		if _, had := a.loops[id]; had {
+			delete(a.loops, id)
+			if err := a.saveLoops(); err != nil {
+				a.report(fmt.Errorf("%s: %w", a.text("Loops not kept", "loop 未保存"), err))
+			}
+		}
 		return fmt.Errorf("no loop %d", id)
 	}
 	pid, ok := s.ShellPID()
@@ -112,6 +137,9 @@ func (a *app) toolCancelLoop(id terminal.ID) error {
 		return fmt.Errorf("end loop %d: %w", id, err)
 	}
 	delete(a.loops, id)
+	if err := a.saveLoops(); err != nil {
+		a.report(fmt.Errorf("%s: %w", a.text("Loops not kept", "loop 未保存"), err))
+	}
 	return nil
 }
 

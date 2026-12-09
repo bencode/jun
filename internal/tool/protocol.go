@@ -238,15 +238,24 @@ type Response struct {
 
 // Role is a name that lasts, as its sessions are its memory.
 type Role struct {
-	Name     string `json:"name"`
-	Lead     string `json:"lead,omitempty"`     // the role it reports to
-	Open     bool   `json:"open"`               // an agent took it and has not ended
-	Terminal uint64 `json:"terminal,omitempty"` // the running terminal of that name, if any
-	Count    int    `json:"count"`              // its sessions
+	Name     string     `json:"name"`
+	Lead     string     `json:"lead,omitempty"`     // the role it reports to
+	Open     bool       `json:"open"`               // an agent took it and has not ended
+	Terminal uint64     `json:"terminal,omitempty"` // the running terminal of that name, if any
+	Timer    *RoleTimer `json:"timer,omitempty"`    // its saved timer definition, if any
+	Count    int        `json:"count"`              // its sessions
 	// Last is its latest session; Sessions, for roles <name> and --mine,
 	// the latest ones, first.
 	Last     *RoleSession  `json:"last,omitempty"`
 	Sessions []RoleSession `json:"sessions,omitempty"`
+}
+
+// RoleTimer is a role's timer definition, kept across Jun's runs.
+type RoleTimer struct {
+	Every string    `json:"every,omitempty"`
+	From  time.Time `json:"from,omitzero"`
+	At    time.Time `json:"at,omitzero"`
+	Text  string    `json:"text,omitempty"`
 }
 
 // RoleSession is one of a role's sessions.

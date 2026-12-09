@@ -13,9 +13,10 @@ import (
 )
 
 // agentTimer is when Jun next signals the agent in a terminal: every
-// interval, or once for none.
+// interval from its anchor slot, or once for none.
 type agentTimer struct {
 	every time.Duration
+	from  time.Time
 	next  time.Time
 	text  string
 }
@@ -63,12 +64,9 @@ func (a *app) toolUpdateTerminal(req tool.Request, callers []int) error {
 	if err != nil {
 		return err
 	}
-	if req.Name != nil {
-		if err := a.nameTerminal(s.ID, *req.Name, own, hasOwn, adopt); err != nil {
-			return err
-		}
+	if err := a.applyNameAndTimer(s.ID, req, own, hasOwn, adopt, timer); err != nil {
+		return err
 	}
-	a.updateTimer(s.ID, req, timer)
 	if req.Lead != 0 || req.NoLead {
 		return a.setLead(s.ID, lead)
 	}
@@ -92,41 +90,107 @@ func (a *app) adoptsRole(s *terminal.Session, name string, hasOwn bool) (bool, e
 	return true, nil
 }
 
-// nameTerminal gives the terminal the name, or drops it for none, with the
-// roles that follow: the session's, when its agent names itself, or the
-// role it adopts, opened.
-func (a *app) nameTerminal(id terminal.ID, name string, own roles.Session, hasOwn, adopt bool) error {
+// applyNameAndTimer updates the terminal's name and timer together with the
+// roles book: naming a terminal a role either keeps and saves any timer the
+// terminal already carries, or restores the role's saved timer.
+func (a *app) applyNameAndTimer(id terminal.ID, req tool.Request, own roles.Session, hasOwn, adopt, timer bool) error {
 	book := a.roles
-	if hasOwn {
-		book, name = takeRole(book, own, name)
+	newName := a.names[id]
+	if req.Name != nil {
+		newName = *req.Name
+		if hasOwn {
+			book, newName = takeRole(book, own, newName)
+		}
+		book = a.renameRoles(book, id, a.names[id], newName, hasOwn)
+		if adopt {
+			book = roles.SetOpen(book, newName, true)
+		}
 	}
-	book = a.renameRoles(book, id, a.names[id], name, hasOwn)
-	if adopt {
-		book = roles.SetOpen(book, name, true)
+	role, isRole := book.Named(newName)
+	if newName == "" {
+		isRole = false
 	}
-	if err := a.setRoles(book); err != nil {
-		return fmt.Errorf("role not kept: %w", err)
-	}
-	if name == "" {
-		delete(a.names, id)
-	} else {
-		a.names[id] = name
-	}
-	return nil
-}
-
-// updateTimer drops the terminal's timer, or sets it, as checked.
-func (a *app) updateTimer(id terminal.ID, req tool.Request, timer bool) {
-	if req.NoTimer {
-		delete(a.timers, id)
-	}
-	if timer {
+	nextTimer, hasTimer := a.timers[id]
+	switch {
+	case req.NoTimer:
+		hasTimer = false
+		if isRole {
+			book = roles.SetTimer(book, role.Name, nil)
+		}
+	case timer:
 		next := req.At
 		if next.IsZero() {
 			next = time.Now().Add(req.Every)
 		}
-		a.timers[id] = agentTimer{every: req.Every, next: next, text: req.Text}
+		next = next.Round(0)
+		nextTimer = agentTimer{every: req.Every, next: next, text: req.Text}
+		if req.Every != 0 {
+			nextTimer.from = next
+		}
+		hasTimer = true
+		if isRole {
+			book = roles.SetTimer(book, role.Name, roleTimer(nextTimer))
+		}
+	case req.Name != nil && isRole:
+		if hasTimer {
+			book = roles.SetTimer(book, role.Name, roleTimer(nextTimer))
+		} else if restored, ok := timerFromRole(role.Timer, time.Now()); ok {
+			nextTimer, hasTimer = restored, true
+		}
 	}
+	if err := a.setRoles(book); err != nil {
+		return fmt.Errorf("role not kept: %w", err)
+	}
+	if req.Name != nil {
+		if newName == "" {
+			delete(a.names, id)
+		} else {
+			a.names[id] = newName
+		}
+	}
+	if hasTimer {
+		a.timers[id] = nextTimer
+	} else {
+		delete(a.timers, id)
+	}
+	return nil
+}
+
+func roleTimer(t agentTimer) *roles.Timer {
+	if t.every != 0 {
+		from := t.from
+		if from.IsZero() {
+			from = t.next
+		}
+		return &roles.Timer{Every: everyLabel(t.every), From: from.Round(0), Text: t.text}
+	}
+	return &roles.Timer{At: t.next.Round(0), Text: t.text}
+}
+
+func timerFromRole(rt *roles.Timer, now time.Time) (agentTimer, bool) {
+	if rt == nil {
+		return agentTimer{}, false
+	}
+	if rt.Every != "" {
+		every, err := time.ParseDuration(rt.Every)
+		if err != nil || tool.CheckEvery(every) != nil || rt.From.IsZero() {
+			return agentTimer{}, false
+		}
+		return agentTimer{every: every, from: rt.From, next: nextSlot(rt.From, every, now), text: rt.Text}, true
+	}
+	if rt.At.IsZero() {
+		return agentTimer{}, false
+	}
+	return agentTimer{next: rt.At, text: rt.Text}, true
+}
+
+// nextSlot returns the earliest time from + k*every (k >= 0) strictly after now.
+func nextSlot(from time.Time, every time.Duration, now time.Time) time.Time {
+	if from.After(now) {
+		return from
+	}
+	k := now.Sub(from)/every + 1
+	return from.Add(k * every)
 }
 
 func (a *app) checkTerminalName(s *terminal.Session, name string) error {
@@ -164,10 +228,12 @@ func (a *app) checkTimer(s *terminal.Session, req tool.Request) error {
 
 // fireTimers signals each agent whose timer is due once it is idle, as
 // watchers are told, with nothing in its input: a signal waits, and comes
-// once however many it missed. A timer then goes, or is due an interval on.
-// One whose terminal runs no agent now waits for one. It follows
-// publishAgents, for watchers to have been told of the agents polled.
+// once however many it missed. A periodic timer moves to the next slot in
+// memory without rewriting roles; a one-shot timer goes from both memory
+// and its role. One whose terminal runs no agent now waits for one. It
+// follows publishAgents, for watchers to have been told of the agents polled.
 func (a *app) fireTimers(now time.Time) {
+	var firedOnce []string
 	for id, t := range a.timers {
 		s := a.terminals.Get(id)
 		if s == nil || s.Exited() || now.Before(t.next) || a.watched.told[id].To != string(agent.Idle) ||
@@ -177,10 +243,27 @@ func (a *app) fireTimers(now time.Time) {
 		s.Send(timerSignal(t))
 		if t.every == 0 {
 			delete(a.timers, id)
+			if r, ok := a.terminalRole(a.roles, id); ok && r.Timer != nil {
+				firedOnce = append(firedOnce, r.Name)
+			}
 			continue
 		}
-		t.next = now.Add(t.every)
+		if t.from.IsZero() {
+			t.next = now.Add(t.every)
+		} else {
+			t.next = nextSlot(t.from, t.every, now)
+		}
 		a.timers[id] = t
+	}
+	if len(firedOnce) == 0 {
+		return
+	}
+	book := a.roles
+	for _, name := range firedOnce {
+		book = roles.SetTimer(book, name, nil)
+	}
+	if err := a.setRoles(book); err != nil {
+		a.report(fmt.Errorf("%s: %w", a.text("Roles not kept", "角色未保存"), err))
 	}
 }
 

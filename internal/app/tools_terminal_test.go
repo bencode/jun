@@ -1,12 +1,16 @@
 package app
 
 import (
+	"bytes"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/bencode/jun/internal/agent"
+	"github.com/bencode/jun/internal/roles"
 	"github.com/bencode/jun/internal/terminal"
 	"github.com/bencode/jun/internal/tool"
 )
@@ -210,4 +214,168 @@ func TestTimersSignalIdleAgentsOnce(t *testing.T) {
 	if _, ok := a.timers[target.ID]; ok {
 		t.Fatal("the timer of a closed terminal is kept")
 	}
+}
+
+func TestRoleTimersPersistRestoreAndClear(t *testing.T) {
+	configPath := filepath.Join(t.TempDir(), "config.json")
+	rolesFile := roles.Path(configPath)
+
+	a, tt := testApp(t)
+	tt.Frame()
+	a.restoreRoles(configPath)
+	first, second, _ := testTerminals(t, a)
+	firstCallers := shellOf(t, first)
+	secondCallers := shellOf(t, second)
+
+	showEmptyInput := func(s *terminal.Session, tag string) {
+		t.Helper()
+		s.Terminal.Feed([]byte("\x1b[2J\x1b[H⏺ " + tag + "\r\n──────\r\n❯ \r\n──────\r\n"))
+		eventually(t, "empty input "+tag, func() bool { return strings.Contains(s.Terminal.Text(), tag) })
+	}
+	setIdle := func(s *terminal.Session, now time.Time) {
+		a.agents[s.ID] = agentInfo{Kind: agent.Claude, Status: agent.Idle}
+		a.publishAgents(now.Add(-idleSettle))
+		a.publishAgents(now)
+	}
+	update := func(req tool.Request, callers []int) error {
+		req.Op = tool.OpUpdateTerminal
+		return a.toolUpdateTerminal(req, callers)
+	}
+
+	// 1. Periodic timer on a named role: firing advances in memory without rewriting roles.json.
+	name := "拉格朗日"
+	a.agents[first.ID] = agentInfo{Kind: agent.Claude, Status: agent.Idle}
+	a.agents[second.ID] = agentInfo{Kind: agent.Claude, Status: agent.Idle}
+	from := time.Now().Truncate(time.Second).Add(-2 * time.Hour)
+	if err := update(tool.Request{
+		Terminal: uint64(first.ID),
+		Name:     &name,
+		Every:    30 * time.Minute,
+		At:       from,
+		Text:     "拉取日报",
+		Sessions: tool.Sessions{Claude: tool.AgentSession{ID: "sess-1"}},
+	}, firstCallers); err != nil {
+		t.Fatal(err)
+	}
+	beforeBytes, err := os.ReadFile(rolesFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	showEmptyInput(first, "ready-1")
+	fire1 := from.Add(5 * time.Minute)
+	setIdle(first, fire1)
+	a.fireTimers(fire1)
+	if got := a.timers[first.ID].next; !got.Equal(from.Add(30 * time.Minute)) {
+		t.Fatalf("after fire 1 next = %v, want %v", got, from.Add(30*time.Minute))
+	}
+	fire2 := from.Add(35 * time.Minute)
+	a.fireTimers(fire2)
+	if got := a.timers[first.ID].next; !got.Equal(from.Add(60 * time.Minute)) {
+		t.Fatalf("after fire 2 next = %v, want %v", got, from.Add(60*time.Minute))
+	}
+	afterBytes, err := os.ReadFile(rolesFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(beforeBytes, afterBytes) {
+		t.Fatalf("periodic fire rewrote roles.json:\nbefore:\n%s\nafter:\n%s", beforeBytes, afterBytes)
+	}
+	r, ok := a.roles.Named(name)
+	if !ok || r.Timer == nil || r.Timer.Every != "30m" || !r.Timer.From.Equal(from) || r.Timer.Text != "拉取日报" {
+		t.Fatalf("role timer changed after fires: %+v", r.Timer)
+	}
+	// toolRoles reports the saved timer definition.
+	listed, err := a.toolRoles(tool.Request{Op: tool.OpRoles, Name: &name})
+	if err != nil || len(listed) != 1 || listed[0].Timer == nil || listed[0].Timer.Every != "30m" || !listed[0].Timer.From.Equal(from) || listed[0].Timer.Text != "拉取日报" {
+		t.Fatalf("toolRoles timer = %+v, err = %v", listed, err)
+	}
+
+	// 2. First terminal ends; another terminal takes the role and restores onto from + k*every.
+	first.Terminal.Send([]byte("exit\n"))
+	eventually(t, "first shell to exit", first.Exited)
+	a.reapExitedTerminals(0)
+	if _, ok := a.timers[first.ID]; ok {
+		t.Fatal("ended terminal timer kept in memory")
+	}
+	if r, ok := a.roles.Named(name); !ok || r.Timer == nil {
+		t.Fatalf("role timer dropped when terminal ended: %+v", r)
+	}
+	now := time.Now()
+	if err := update(tool.Request{
+		Terminal: uint64(second.ID),
+		Name:     &name,
+		Sessions: tool.Sessions{Claude: tool.AgentSession{ID: "sess-1"}},
+	}, secondCallers); err != nil {
+		t.Fatal(err)
+	}
+	restored, ok := a.timers[second.ID]
+	if !ok || restored.every != 30*time.Minute || restored.text != "拉取日报" {
+		t.Fatalf("restored periodic timer = %+v, ok=%v", restored, ok)
+	}
+	wantSlot := nextSlot(from, 30*time.Minute, now)
+	if !restored.next.Equal(wantSlot) && !restored.next.Equal(wantSlot.Add(30*time.Minute)) {
+		t.Fatalf("restored next = %v, want grid slot %v (from %v)", restored.next, wantSlot, from)
+	}
+	if restored.next.Sub(from)%(30*time.Minute) != 0 {
+		t.Fatalf("restored next %v is not aligned to from %v + k*30m", restored.next, from)
+	}
+
+	// 4. --no-timer clears both in-memory timer and role.timer.
+	if err := update(tool.Request{Terminal: uint64(second.ID), NoTimer: true}, secondCallers); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := a.timers[second.ID]; ok {
+		t.Fatal("--no-timer left in-memory timer")
+	}
+	if r, _ := a.roles.Named(name); r.Timer != nil {
+		t.Fatalf("--no-timer left role timer: %+v", r.Timer)
+	}
+	reloaded, err := roles.Load(rolesFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r, _ := reloaded.Named(name); r.Timer != nil {
+		t.Fatalf("--no-timer left timer in roles.json: %+v", r.Timer)
+	}
+
+	// 3. One-shot timer whose at already passed: restores, fires once when idle, then clears from roles.json.
+	pastAt := time.Now().Truncate(time.Second).Add(-10 * time.Minute)
+	if err := update(tool.Request{Terminal: uint64(second.ID), At: pastAt, Text: "补发一次"}, secondCallers); err != nil {
+		t.Fatal(err)
+	}
+	// Simulate restart: new app loads roles.json and adopts the role on a fresh terminal.
+	a2, tt2 := testApp(t)
+	tt2.Frame()
+	a2.restoreRoles(configPath)
+	fresh, _, _ := testTerminals(t, a2)
+	shellOf(t, fresh)
+	a2.agents[fresh.ID] = agentInfo{Kind: agent.Claude, Status: agent.Idle}
+	if err := a2.toolUpdateTerminal(tool.Request{Op: tool.OpUpdateTerminal, Terminal: uint64(fresh.ID), Name: &name}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got, ok := a2.timers[fresh.ID]; !ok || got.every != 0 || !got.next.Equal(pastAt) || got.text != "补发一次" {
+		t.Fatalf("restored one-shot timer = %+v, ok=%v", got, ok)
+	}
+	fresh.Terminal.Feed([]byte("\x1b[2J\x1b[H⏺ ready-2\r\n──────\r\n❯ \r\n──────\r\n"))
+	eventually(t, "fresh empty input", func() bool { return strings.Contains(fresh.Terminal.Text(), "ready-2") })
+	now2 := time.Now()
+	a2.publishAgents(now2.Add(-idleSettle))
+	a2.publishAgents(now2)
+	a2.fireTimers(now2)
+	if _, ok := a2.timers[fresh.ID]; ok {
+		t.Fatal("one-shot timer stayed in memory after firing")
+	}
+	if r, _ := a2.roles.Named(name); r.Timer != nil {
+		t.Fatalf("one-shot timer stayed in role after firing: %+v", r.Timer)
+	}
+	reloaded2, err := roles.Load(rolesFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r, _ := reloaded2.Named(name); r.Timer != nil {
+		t.Fatalf("one-shot timer stayed in roles.json after firing: %+v", r.Timer)
+	}
+	eventually(t, "one-shot signal", func() bool {
+		return strings.Contains(fresh.Terminal.Text(), "[jun-timer "+pastAt.Format("15:04")+"] 补发一次")
+	})
 }
