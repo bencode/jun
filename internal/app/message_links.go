@@ -7,8 +7,10 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/bencode/jun/internal/history"
 	"github.com/bencode/jun/internal/layout"
 	"github.com/bencode/jun/internal/repo"
+	"github.com/bencode/jun/internal/roles"
 	"github.com/bencode/jun/internal/terminal"
 	"github.com/bencode/jun/internal/tool"
 )
@@ -27,6 +29,85 @@ var messageLinks = map[tool.TargetKind]messageLink{
 	tool.TargetDiff:     {diffProject, diffLabel, terminalLive, showDiffLink},
 	tool.TargetFile:     {fileLinkProject, fileLabel, projectLive, showFileLink},
 	tool.TargetProject:  {namedProject, projectLabel, projectLive, showProject},
+	tool.TargetRole:     {roleProject, roleLabel, roleLive, showRole},
+}
+
+// messageTerminal is the terminal the message leads to, while it runs.
+func (a *app) messageTerminal(m message) (terminal.ID, bool) {
+	if m.Link == nil {
+		return 0, false
+	}
+	if m.Link.Kind == tool.TargetTerminal {
+		return terminal.ID(m.Link.ID), true
+	}
+	if m.Link.Kind == tool.TargetRole {
+		return a.roleTerminal(m.Link.Name)
+	}
+	return 0, false
+}
+
+// roleTerminal is the running terminal the role is in: the one of its
+// name, which no other running terminal has.
+func (a *app) roleTerminal(name string) (terminal.ID, bool) {
+	for id, n := range a.names {
+		if s := a.terminals.Get(id); s != nil && !s.Exited() && roles.Key(n) == roles.Key(name) {
+			return id, true
+		}
+	}
+	return 0, false
+}
+
+// roleProject is the project of the terminal the role is in, else the
+// sender's.
+func roleProject(a *app, t tool.Target, sender *layout.Project) (*layout.Project, error) {
+	if _, ok := a.roles.Named(t.Name); !ok {
+		return nil, errors.New("no role " + t.Name)
+	}
+	if id, ok := a.roleTerminal(t.Name); ok {
+		return a.project(a.terminals.Get(id).ProjectName), nil
+	}
+	return sender, nil
+}
+
+func roleLabel(a *app, m message) string {
+	label := m.Link.Name
+	if id, ok := a.roleTerminal(m.Link.Name); ok {
+		label += fmt.Sprintf(" #%d", id)
+	}
+	if m.Project != nil {
+		label += " · " + m.Project.Name
+	}
+	return label
+}
+
+func roleLive(a *app, m message) bool {
+	_, ok := a.roles.Named(m.Link.Name)
+	return ok
+}
+
+// showRole goes to the terminal the role is in, or, with none, offers to
+// resume its latest session in a new terminal of the message's project,
+// else the current one.
+func showRole(a *app, t tool.Target, p *layout.Project, reveal bool) error {
+	if id, ok := a.roleTerminal(t.Name); ok {
+		return showTerminal(a, tool.Target{Kind: tool.TargetTerminal, ID: uint64(id)}, p, reveal)
+	}
+	r, ok := a.roles.Named(t.Name)
+	if !ok {
+		return errors.New("no role " + t.Name)
+	}
+	memory := a.roles.Memory(r.ID) // a role has a session, as roles.Check tells
+	s := memory[len(memory)-1]
+	if !slices.Contains(a.state.Projects, p) {
+		p = a.state.CurrentProject()
+	}
+	a.confirmSafe(fmt.Sprintf(a.text("Resume %s?", "恢复 %s？"), r.Name),
+		fmt.Sprintf(a.text("%s is not running. Its latest %s session resumes in a new terminal of %s.",
+			"%[1]s 没在运行。将在 %[3]s 的新终端里恢复它最近的 %[2]s 会话。"), r.Name, s.Agent, p.Name),
+		a.text("Resume", "恢复"), func() {
+			a.resumeSession(p.Name, history.Session{Agent: s.Agent, ID: s.ID, Path: s.Path, Home: s.Home, CWD: s.Dir})
+		})
+	return nil
 }
 
 func projectLive(a *app, m message) bool { return slices.Contains(a.state.Projects, m.Project) }

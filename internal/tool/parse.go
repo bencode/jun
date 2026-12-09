@@ -102,6 +102,9 @@ func parseOpen(args []string) (Request, error) {
 	if target.Kind == TargetPeek {
 		return Request{}, errors.New("open takes no peek: open terminal:<id> --peek peeks a terminal")
 	}
+	if target.Kind == TargetRole {
+		return Request{}, errors.New("open takes no role: a role is a message's link")
+	}
 	for rest := args[1:]; len(rest) > 0; {
 		flag := rest[0]
 		if flag == "--peek" && target.Kind == TargetTerminal && !req.Peek {
@@ -165,7 +168,7 @@ func parseMessage(args []string, stdin io.Reader) (Request, error) {
 				return err
 			}
 			if target.Kind == TargetPeek || target.Kind == TargetPerspective {
-				return errors.New("--link takes terminal:<id>, diff:<id>, file:<path> or project:<name>")
+				return errors.New("--link takes terminal:<id>, diff:<id>, role:<name>, file:<path> or project:<name>")
 			}
 			req.Target = &target
 			return nil
@@ -445,8 +448,8 @@ func parseClose(arg string) (Request, error) {
 	if err != nil {
 		return Request{}, err
 	}
-	if target.Kind == TargetProject {
-		return Request{}, errors.New("close takes no project")
+	if target.Kind == TargetProject || target.Kind == TargetRole {
+		return Request{}, fmt.Errorf("close takes no %s", target.Kind)
 	}
 	return Request{Op: OpClose, Target: &target}, nil
 }
@@ -458,8 +461,8 @@ func parseTarget(arg string) (Target, error) {
 	}
 	kind, value, ok := strings.Cut(arg, ":")
 	target := Target{Kind: TargetKind(kind)}
-	if !ok || !slices.Contains([]TargetKind{TargetTerminal, TargetDiff, TargetProject, TargetPerspective, TargetFile}, target.Kind) {
-		return Target{}, fmt.Errorf("target must be terminal:<id>, diff:<id>, file:<path>, project:<name>, perspective:<name> or peek: %q", arg)
+	if !ok || !slices.Contains([]TargetKind{TargetTerminal, TargetDiff, TargetProject, TargetPerspective, TargetFile, TargetRole}, target.Kind) {
+		return Target{}, fmt.Errorf("target must be terminal:<id>, diff:<id>, file:<path>, project:<name>, perspective:<name>, role:<name> or peek: %q", arg)
 	}
 	if target.Kind == TargetFile {
 		if value == "" {
@@ -472,7 +475,7 @@ func parseTarget(arg string) (Target, error) {
 		target.Name = path
 		return target, nil
 	}
-	if target.Kind == TargetProject || target.Kind == TargetPerspective {
+	if target.Kind == TargetProject || target.Kind == TargetPerspective || target.Kind == TargetRole {
 		target.Name = strings.TrimSpace(value)
 		if target.Name == "" {
 			return Target{}, fmt.Errorf("%s needs a name", kind)

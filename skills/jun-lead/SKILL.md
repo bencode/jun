@@ -19,18 +19,18 @@ Your members are only those that report to you: one that leads others answers fo
 
 - **Your members come to you** with `send`, for a decision or with their result, as `jun-tools` tells them.
 - **What you can decide, you decide**, and `send` it back to the member.
-- **Only what the user must decide goes to them**, in Messages in Global: `message --kind ask --link terminal:<member's id>`, for a click to take them to that member. Call it by its name: `Feynman (#52) asks to open a PR`.
+- **Only what the user must decide goes to them**, in Messages in Global: `message --kind ask --task <task id> --link terminal:<member's id>`, for a click to take them to that member, and the task to show it waits on them. Call it by its name: `Feynman (#52) asks to open a PR`.
 - **When you have a lead yourself**, bring it to your lead with `send` instead, as `jun-tools` says.
-- **While the user talks with you**, tell them in your reply: no `message` as well.
+- **While the user talks with you**, still send the `ask`: Messages is the list of what waits on them, and a reply scrolls away. Mention it in your reply too if it helps.
 
 ## One message a matter
 
 A matter keeps one message from start to end.
 
-1. Before you send one, look for one not done about the same member:
+1. Before you send one, look for one not done about the same member. Jun keeps a link to a named member as `role:<its name>`, which lasts across runs:
 
    ```sh
-   "$JUN_BIN" tool message | jq -c --arg l terminal:<id> '.[] | select(.link == $l and .kind != "done")'
+   "$JUN_BIN" tool message | jq -c --arg r 'role:<name>' --arg t 'terminal:<id>' '.[] | select((.link == $r or .link == $t) and .kind != "done")'
    ```
 
 2. When there is one, add what happened as a reply to it, rather than sending another: `message update <message id> '<what happened>'`.

@@ -4,9 +4,9 @@ import (
 	"cmp"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
-	"github.com/bencode/jun/internal/terminal"
 	"github.com/bencode/jun/internal/theme"
 	"github.com/bencode/jun/internal/tool"
 	"github.com/egoist/mygo/ui"
@@ -42,8 +42,8 @@ func (a *app) messagesView(c *ui.Context) {
 }
 
 // messageList keeps the keyboard on the list: its rows take no focus, so
-// ↩, →, ← and ⌫ always act on the row chosen, which a click chooses too.
-// A message goes once the list is built, whose rows it would move.
+// ↩, → and ← always act on the row chosen, which a click chooses too. The
+// user only reads messages: agents change them.
 func (a *app) messageList(c *ui.Context) {
 	rows := a.messageRows()
 	at := func(row int) message { return rows[row] }
@@ -56,15 +56,10 @@ func (a *app) messageList(c *ui.Context) {
 	st.KeepOffset = first == 0 // the latest shows as it comes; scrolled away, the rows stay
 	st.Label = func(row int) string { return at(row).name() }
 	now := time.Now()
-	clicked, deleted := false, uint64(0)
+	clicked := false
 	list := ui.List(c, st, len(rows), func(row int) {
-		m := at(row)
-		click, remove := a.messageRow(c, m, now, row == selected)
-		if click {
+		if a.messageRow(c, at(row), now, row == selected) {
 			selected, clicked = row, true
-		}
-		if remove {
-			deleted = m.ID
 		}
 	}).Gap(8).Dividers(1, a.theme.Border).Grow(1).FillWidth()
 	if clicked {
@@ -74,11 +69,6 @@ func (a *app) messageList(c *ui.Context) {
 	a.messageSelected = 0
 	if selected >= 0 && selected < len(rows) {
 		a.messageSelected = at(selected).ID
-	}
-	if deleted != 0 {
-		a.deleteMessage(deleted)
-		c.Invalidate()
-		return
 	}
 	if a.messageSelected == 0 {
 		return
@@ -96,15 +86,10 @@ func (a *app) messageList(c *ui.Context) {
 		a.setMessageWhole(m.ID, false)
 		c.Invalidate()
 	}
-	if list.Shortcut(0, ui.KeyBackspace) || list.Shortcut(0, ui.KeyDelete) {
-		a.deleteMessage(m.ID)
-		c.Invalidate()
-	}
 }
 
-// messageRow reports a click on the row or on its fold control, and Delete
-// chosen in its menu.
-func (a *app) messageRow(c *ui.Context, m message, now time.Time, chosen bool) (clicked, deleted bool) {
+// messageRow reports a click on the row or on its fold control.
+func (a *app) messageRow(c *ui.Context, m message, now time.Time, chosen bool) (clicked bool) {
 	width, size := a.messagesWidth-2*(messagePadding+messageBorder), a.messageSize()
 	textWidth := width
 	if m.Title == "" {
@@ -113,12 +98,10 @@ func (a *app) messageRow(c *ui.Context, m message, now time.Time, chosen bool) (
 	}
 	folds := messageFolds(c, m.Text, textWidth, size) || a.repliesFold(c, m, width, now)
 	border := ui.Transparent // always there, for a peek to move no row
-	if m.Link != nil && m.Link.Kind == tool.TargetTerminal && terminal.ID(m.Link.ID) == a.peek.id {
+	if id, ok := a.messageTerminal(m); ok && id == a.peek.id {
 		border = a.theme.Accent
 	}
-	row := ui.Column(c).FillWidth().Gap(4).Padding(6, messagePadding).Radius(6).Border(messageBorder, border).ContextMenu(func(menu *ui.Menu) {
-		deleted = menu.Item(a.text("Delete", "删除")).Chosen()
-	})
+	row := ui.Column(c).FillWidth().Gap(4).Padding(6, messagePadding).Radius(6).Border(messageBorder, border)
 	if m.Task != 0 && m.Task == a.selectedTask {
 		row.Background(a.taskTint())
 	}
@@ -144,16 +127,24 @@ func (a *app) messageRow(c *ui.Context, m message, now time.Time, chosen bool) (
 	}
 	if live && row.Clicked() {
 		a.openMessage(m, row.ClickModifiers()&clickMod != 0)
-		return true, deleted
+		return true
 	}
-	return clicked, deleted
+	return clicked
 }
 
-// messageFoot closes the row with its tag, fold control and age, and
-// reports a click on the control.
+// messageFoot closes the row with its sender, tag, fold control and age,
+// and reports a click on the control. A sender the tag names already, as
+// an agent reporting on itself, does not show.
 func (a *app) messageFoot(c *ui.Context, m message, now time.Time, folds, chosen bool) (clicked bool) {
 	muted := a.messageMuted(chosen)
 	ui.Row(c).FillWidth().Gap(messageGap).AlignItems(ui.Center).Children(func() {
+		if m.From != "" && (m.Link == nil || m.Link.Kind != tool.TargetRole || !strings.EqualFold(m.Link.Name, m.From)) {
+			from := m.From
+			if m.Link != nil {
+				from += " →"
+			}
+			ui.Text(c, from).FontSize(theme.Caption).TextColor(muted).SingleLine().Shrink(0)
+		}
 		if m.Link != nil {
 			ui.Text(c, messageLinks[m.Link.Kind].label(a, m)).FontSize(theme.Caption).TextColor(a.theme.TextMuted).SingleLine().Ellipsis("…").
 				MinWidth(0).Padding(1, 6).Radius(4).Background(a.theme.Surface)

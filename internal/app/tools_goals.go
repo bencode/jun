@@ -170,7 +170,7 @@ func (a *app) toolUpdateTask(req tool.Request, callers []int) error {
 		return err
 	}
 	if after, _ := a.goals.Task(it.ID); !taskEnded(before) && taskEnded(after) {
-		a.closeTaskMessages(it.ID)
+		return a.closeTaskMessages(it.ID)
 	}
 	return nil
 }
@@ -183,7 +183,10 @@ func (a *app) toolDeleteTask(req tool.Request, callers []int) error {
 	if err != nil {
 		return err
 	}
-	return a.setGoals(next)
+	if err := a.setGoals(next); err != nil {
+		return err
+	}
+	return a.closeTaskMessages(req.Item.ID)
 }
 
 // taskFields is a task's link, project and owner as Jun keeps them: the

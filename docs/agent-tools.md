@@ -159,7 +159,7 @@ Runs until Jun quits, printing a line as soon as there is news of an agent:
 
 ### Resources
 
-A resource names something in Jun. `open` and `message --link` take these forms, and `close` all but `project:`. `open` and `close` also take the `perspective:` and `peek` of the table below, which are no resources: they depend on where the user is.
+A resource names something in Jun. `open` and `message --link` take these forms but `role:`, which only `message --link` takes, and `close` all but `project:` and `role:`. `open` and `close` also take the `perspective:` and `peek` of the table below, which are no resources: they depend on where the user is.
 
 | Resource | What it is |
 |---|---|
@@ -167,6 +167,7 @@ A resource names something in Jun. `open` and `message --link` take these forms,
 | `diff:<id>` | The changes of the branch that terminal is on: the same id |
 | `file:<path>` | A file. A relative path starts from the caller's directory |
 | `project:<name>` | A project, whatever the case of its name |
+| `role:<name>` | A [role](#roles), whatever the case of its name: the terminal it is in, else its sessions to resume |
 
 ### open and close
 
@@ -216,7 +217,9 @@ Opening another terminal gives it the focus, so you are then with that terminal:
 - **`--link`**: the [resource](#resources) it is about, where a click takes the user. Jun tells the project from it, so a loop reporting on every agent gives only this. Without it, the message is plain news: no tag, and a click does nothing.
 - **A resource that does not exist** is status 1, and shows nothing: the terminal, file or project, or a terminal in no worktree for `diff:`. `peek` and `perspective:` are not for messages.
 - **The text**: with `-`, standard input. Line breaks at its end go; at most 4 KiB.
-- **How long it stays**: Jun keeps the last 500, until it quits. A terminal's id lasts as long, so a message's link never points at another terminal.
+- **The sender**: the role of the caller's terminal, if its name is one, shows as `from` and before the tag.
+- **A terminal that is a role**: `terminal:<id>` of a terminal whose name is a role is kept as `role:<name>`, which outlives the terminal: a click goes to the terminal the role is in then, or offers to resume it. `message` lists it as `role:<name>`.
+- **How long it stays**: across Jun's runs. A terminal's id does not last, so a link to another terminal, or a `diff:`, ends with the run, and never points at another terminal. What asks or warns stays until it is done; the rest stays a week from its last reply, the latest 500 at most, then goes to `archive/messages-<month>.jsonl` beside [`config.json`](configuration.md).
 - **Its id**: `message` prints it. Jun shows it as `M12`; the commands take `12`.
 - **`--task`**: the [task](#goal-and-task) the message is about, by its id. A task that does not exist is status 1. `message update <id> --task <id>` sets it later.
 
@@ -239,7 +242,7 @@ Opening another terminal gives it the focus, so you are then with that terminal:
 
 #### Deleting a message
 
-`message delete` takes a message out of Messages, for one sent by mistake or by a loop gone wrong. The user can do the same in [Messages](agents-view.md#messages).
+`message delete` takes a message out of Messages, for one sent by mistake or by a loop gone wrong. The user only reads Messages: deleting is the agents'.
 
 ```sh
 "$JUN_BIN" tool message delete 12

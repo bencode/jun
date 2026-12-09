@@ -66,6 +66,7 @@ func TestMainUsage(t *testing.T) {
 		{"message", "--title", " ", "hi"}, {"message", "--title", "a\nb", "hi"}, {"message", "--title", strings.Repeat("x", MaxTitle+1), "hi"},
 		{"message", "--title", "a", "--title", "b", "hi"}, {"message", "--kind", "urgent", "hi"},
 		{"message", "--link", "peek", "hi"}, {"message", "--link", "perspective:Review", "hi"}, {"message", "--link", "terminal:0", "hi"},
+		{"message", "--link", "role: ", "hi"}, {"open", "role:费曼"}, {"close", "role:费曼"}, {"task", "add", "--goal", "1", "--link", "role:费曼", "x"},
 		{"message", "update", "0", "hi"}, {"message", "update", "x", "hi"}, {"message", "update", "3"}, {"message", "update", "3", " \n"},
 		{"message", "update", "3", "--kind"}, {"message", "update", "3", "--kind", "urgent"}, {"message", "update", "3", "a", "b"},
 		{"message", "update", "3", "--title", "a", "b"}, {"message", "update", "3", "-h"}, {"message", "update", "3", strings.Repeat("x", MaxMessage+1)},
@@ -566,5 +567,13 @@ func TestAtIsTheNextTimeTheClockReadsSo(t *testing.T) {
 	req, err := parse([]string{"terminals", "update", "3", "--at", "15:00", "--every", "1h"}, nil)
 	if err != nil || req.At.IsZero() || !req.At.After(time.Now()) || req.Every != time.Hour {
 		t.Fatalf("--at with --every: %+v %v", req, err)
+	}
+}
+
+// A role is a message's link, by name.
+func TestARoleIsALink(t *testing.T) {
+	req, err := parse([]string{"message", "--link", "role:费曼", "It waits"}, nil)
+	if err != nil || *req.Target != (Target{Kind: TargetRole, Name: "费曼"}) || req.Target.String() != "role:费曼" {
+		t.Fatalf("%+v, %v", req, err)
 	}
 }

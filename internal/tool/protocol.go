@@ -205,6 +205,7 @@ const (
 	TargetPerspective TargetKind = "perspective" // by Name, in the current project
 	TargetFile        TargetKind = "file"        // by Name, an absolute path
 	TargetPeek        TargetKind = "peek"        // closing only
+	TargetRole        TargetKind = "role"        // by Name, a message's link: the terminal the role is in, else its sessions
 )
 
 // Target is what open and close act on.
@@ -250,6 +251,7 @@ type Message struct {
 	Kind    MessageKind `json:"kind"`
 	Title   string      `json:"title,omitempty"`
 	Text    string      `json:"text,omitempty"`
+	From    string      `json:"from,omitempty"` // the sender's role
 	Project string      `json:"project,omitempty"`
 	Link    string      `json:"link,omitempty"` // as --link takes it
 	Task    int         `json:"task,omitempty"` // the task it is about
