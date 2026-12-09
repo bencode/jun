@@ -37,6 +37,7 @@ Jun's terminals run your login shell. Agents such as Claude Code, Codex and Pi r
 - **On quitting**, Jun notes the directory each tab's shell is in.
 - **On the next start**, Jun starts a fresh shell for every saved terminal tab, in the directory its shell was in, or the tab's project directory when that directory is gone or was never noted. This includes tabs in hidden regions and in other projects and perspectives.
 - Earlier processes and their output are not restored.
+- [Loops](agent-tools.md#run-and-loop) start again in their project and directory, and a role's [timer](agent-tools.md#timers) comes back when a terminal takes the role again.
 - A directory that no longer exists keeps its tab, with a **Retry** button.
 
 ## Ghostty's library

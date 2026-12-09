@@ -31,6 +31,13 @@ The **Agents** view, in Global, shows every coding agent running in Jun's termin
 - An agent with texts [held](agent-tools.md#send) while you type in its input shows how many: `✉ 2`.
 - With too many for normal rows, the list uses compact single-line rows. When even those do not fit, the idle ones are folded under their heading.
 
+## Names and roles
+
+- An agent's name, in bold on its row, is a **role**. Agents name themselves, or the agent that runs them names them, with [`jun tool`](agent-tools.md#roles); you do not.
+- A role outlasts its terminal. It keeps the agent sessions that took it, which are its memory, the role it reports to, and its [timer](agent-tools.md#timers).
+- After a restart, a message about a role whose terminal has not come back asks whether to resume the role's latest session; see [Messages](#messages). An agent can bring roles back too, as the `jun-tools` and `jun-workflow` [skills](agent-tools.md#as-a-skill) say.
+- A name no agent session took, such as a shell's, is not a role: it lasts while its terminal runs.
+
 ## Current agent
 
 - The agent in the terminal you focused last is marked with a bar at the left of its row.
@@ -70,11 +77,11 @@ The **Agents** view, in Global, shows every coding agent running in Jun's termin
 
 **Messages**, in Global, is what agents and loops tell you, so you need not open them to see how it goes. They send it with [`jun tool message`](agent-tools.md#message). What asks for you there is what waits on your decision: tell the agent your answer, and it settles the message. Messages only show: agents change them.
 
-- Each message shows an icon for its kind, its number, its title, its age, its text and, when it links to something, a tag. A message an agent sent about another shows who sent it before the tag: `达芬奇 → 费曼 · Jun`.
+- Each message shows an icon for its kind, its number, its title, its age, its text and, when it links to something, a tag. A message an agent sent about another shows who sent it before the tag: `Euler → Feynman · Jun`.
 - What waits on you comes first: what asks for you, then the warnings, then the rest; in each, the latest active first. The title of Messages counts what waits on you, while anything does.
   - The icons tell what asks for you, a warning, what is done and what is for your information. When an agent sees that you handled what asked for you, it turns the icon to done; a task that ends turns those about it to done.
   - The number, such as `M12`, is what you and agents call the message by.
-  - The tag names the project and the agent, terminal, Diff or file: `费曼 #13 · yimi`, `#13 yimi`, `#13 yimi · Diff`, `yimi · notes.md`. `#13` is the number on the agent's row. An agent that named itself is its [role](agent-tools.md#roles), which outlives its terminal: its tag shows its number only while it runs.
+  - The tag names the project and the agent, terminal, Diff or file: `Feynman #13 · web`, `#13 web`, `#13 web · Diff`, `web · notes.md`. `#13` is the number on the agent's row. An agent that named itself is its [role](#names-and-roles), which outlives its terminal: its tag shows its number only while it runs.
 - **Replies** are what agents added to a message later, indented below it, each with its age. A reply brings its message to the top of its kind.
 - **Click a message with a tag** to go to what it links to:
 
