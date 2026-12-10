@@ -23,11 +23,27 @@ var (
 	restoreRoleInterval = 3 * time.Second
 )
 
-// roleRestoreState tracks startup role restoration progress for Agents view.
+// roleRestoreState tracks startup role restoration progress for Agents view
+// and the roles still awaiting completion (including the one currently
+// starting) so quitting mid-restore keeps them open for the next start.
 type roleRestoreState struct {
-	index   int    // 1-based position of current role (or completed count during pause)
-	total   int    // total open roles queued for restore
-	current string // role currently being restored; empty during inter-role pause
+	index   int             // 1-based position of current role (or completed count during pause)
+	total   int             // total open roles queued for restore
+	current string          // role currently being restored; empty during inter-role pause
+	pending map[string]bool // role keys not yet finished (failed/completed roles are removed)
+}
+
+func newRoleRestoreState(queue []roles.Role) *roleRestoreState {
+	pending := make(map[string]bool, len(queue))
+	for _, r := range queue {
+		pending[roles.Key(r.Name)] = true
+	}
+	st := &roleRestoreState{total: len(queue), pending: pending}
+	if len(queue) > 0 {
+		st.index = 1
+		st.current = queue[0].Name
+	}
+	return st
 }
 
 func (a *app) roleRestoreStatus(st *roleRestoreState) string {
@@ -44,8 +60,9 @@ func (a *app) invalidateWindow() {
 }
 
 // snapshotOpenRoles updates only Role.Open in roles.json on quit: roles
-// currently running an agent in a live terminal stay open=true, and all
-// others become open=false (clearing stale open flags).
+// currently running an agent in a live terminal (or still pending startup
+// restore) stay open=true, and all others become open=false (clearing stale
+// open flags and roles whose restore already failed).
 func (a *app) snapshotOpenRoles() {
 	online := map[string]bool{}
 	for id, name := range a.names {
@@ -56,6 +73,11 @@ func (a *app) snapshotOpenRoles() {
 			continue
 		}
 		online[roles.Key(name)] = true
+	}
+	if a.roleRestore != nil {
+		for key := range a.roleRestore.pending {
+			online[key] = true
+		}
 	}
 	book := a.roles
 	for _, r := range a.roles.Roles {
@@ -92,12 +114,20 @@ func (a *app) startRoleRestore(stop <-chan struct{}) {
 	if len(queue) == 0 {
 		return
 	}
-	a.roleRestore = &roleRestoreState{index: 1, total: len(queue), current: queue[0].Name}
+	a.roleRestore = newRoleRestoreState(queue)
 	a.invalidateWindow()
 	go a.runRoleRestore(stop, func(fn func()) bool { return a.onUI(stop, fn) }, queue)
 }
 
 func (a *app) runRoleRestore(stop <-chan struct{}, onUI func(func()) bool, queue []roles.Role) {
+	if !onUI(func() {
+		if a.roleRestore == nil || a.roleRestore.pending == nil {
+			a.roleRestore = newRoleRestoreState(queue)
+			a.invalidateWindow()
+		}
+	}) {
+		return
+	}
 	defer onUI(func() {
 		a.roleRestore = nil
 		a.invalidateWindow()
@@ -106,13 +136,19 @@ func (a *app) runRoleRestore(stop <-chan struct{}, onUI func(func()) bool, queue
 		if !a.restoreOneRole(stop, onUI, i+1, len(queue), r.Name) {
 			return
 		}
-		if i+1 < len(queue) && restoreRoleInterval > 0 {
-			if !onUI(func() {
-				a.roleRestore = &roleRestoreState{index: i + 1, total: len(queue)}
-				a.invalidateWindow()
-			}) {
-				return
+		if !onUI(func() {
+			if a.roleRestore != nil {
+				delete(a.roleRestore.pending, roles.Key(r.Name))
+				if i+1 < len(queue) && restoreRoleInterval > 0 {
+					a.roleRestore.index = i + 1
+					a.roleRestore.current = ""
+					a.invalidateWindow()
+				}
 			}
+		}) {
+			return
+		}
+		if i+1 < len(queue) && restoreRoleInterval > 0 {
 			select {
 			case <-time.After(restoreRoleInterval):
 			case <-stop:
@@ -135,8 +171,12 @@ func (a *app) restoreOneRole(stop <-chan struct{}, onUI func(func()) bool, index
 	var plan restorePlan
 	var ready bool
 	if !onUI(func() {
-		a.roleRestore = &roleRestoreState{index: index, total: total, current: roleName}
-		a.invalidateWindow()
+		if a.roleRestore != nil {
+			a.roleRestore.index = index
+			a.roleRestore.total = total
+			a.roleRestore.current = roleName
+			a.invalidateWindow()
+		}
 		plan, ready = a.prepareRoleRestore(roleName)
 	}) {
 		return false
@@ -274,6 +314,9 @@ func (a *app) cleanupFailedRestore(onUI func(func()) bool, termID terminal.ID, r
 }
 
 func (a *app) failRoleRestore(name string, project *layout.Project, reason string) {
+	if a.roleRestore != nil {
+		delete(a.roleRestore.pending, roles.Key(name))
+	}
 	title := fmt.Sprintf(a.text("Role %s could not be restored", "角色 %s 未能自动恢复"), name)
 	link := &tool.Target{Kind: tool.TargetRole, Name: name}
 	if _, err := a.postSystemMessage(tool.MessageWarn, title, reason, project, link); err != nil {

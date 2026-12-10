@@ -366,3 +366,137 @@ func TestRoleRestoreAutoRestoreSettingDisabled(t *testing.T) {
 		t.Fatalf("true RolesAutoRestore = %v, err = %v", on.RolesAutoRestore(), err)
 	}
 }
+
+func TestSnapshotOpenRolesDuringRestorePreservesPendingAndDropsFailed(t *testing.T) {
+	oldTimeout, oldPoll, oldGap := restoreAgentTimeout, restorePollInterval, restoreRoleInterval
+	restoreAgentTimeout = 5 * time.Second
+	restorePollInterval = 20 * time.Millisecond
+	restoreRoleInterval = 0
+	t.Cleanup(func() {
+		restoreAgentTimeout, restorePollInterval, restoreRoleInterval = oldTimeout, oldPoll, oldGap
+	})
+
+	a := testNewApp(t)
+	dir := t.TempDir()
+	missingDir := filepath.Join(t.TempDir(), "missing")
+	fakeHome := t.TempDir()
+	if err := a.state.AddProject("Jun", dir); err != nil {
+		t.Fatal(err)
+	}
+	a.prefs.Claude.ConfigDirs = []settings.ConfigDir{{Path: fakeHome, Command: "echo RESUMED"}}
+	a.rolesPath = filepath.Join(t.TempDir(), "roles.json")
+	a.messagesPath = filepath.Join(t.TempDir(), "messages.json")
+
+	// Queue order (alphabetical, no leads):
+	// 1. AAFailed  -> missing dir -> fails with warn, leaves pending
+	// 2. BBDone    -> restored and running -> leaves pending, open via live agent
+	// 3. CCActive  -> mid-restore when snapshotOpenRoles runs -> stays open via pending
+	// 4. DDLater   -> not yet reached when snapshotOpenRoles runs -> stays open via pending
+	// 5. EEOffline -> not open -> stays false
+	at := time.Date(2026, 12, 10, 10, 0, 0, 0, time.UTC)
+	book := roles.Book{}
+	book = roles.Take(book, "AAFailed", roles.Session{Agent: "claude", ID: "s-aa", Home: fakeHome, Project: "Jun", Dir: missingDir, At: at})
+	book = roles.Take(book, "BBDone", roles.Session{Agent: "claude", ID: "s-bb", Home: fakeHome, Project: "Jun", Dir: dir, At: at})
+	book = roles.Take(book, "CCActive", roles.Session{Agent: "claude", ID: "s-cc", Home: fakeHome, Project: "Jun", Dir: dir, At: at})
+	book = roles.Take(book, "DDLater", roles.Session{Agent: "claude", ID: "s-dd", Home: fakeHome, Project: "Jun", Dir: dir, At: at})
+	book = roles.Take(book, "EEOffline", roles.Session{Agent: "claude", ID: "s-ee", Home: fakeHome, Project: "Jun", Dir: dir, At: at})
+	for _, name := range []string{"AAFailed", "BBDone", "CCActive", "DDLater"} {
+		book = roles.SetOpen(book, name, true)
+	}
+	if err := a.setRoles(book); err != nil {
+		t.Fatal(err)
+	}
+
+	var mu sync.Mutex
+	stop := make(chan struct{})
+	onUI := func(fn func()) bool {
+		select {
+		case <-stop:
+			return false
+		default:
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		select {
+		case <-stop:
+			return false
+		default:
+		}
+		fn()
+		return true
+	}
+
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		a.runRoleRestore(stop, onUI, a.rolesToRestore())
+	}()
+
+	// Wait for BBDone's terminal (AAFailed has already failed before it) and adopt BBDone.
+	var bbID terminal.ID
+	eventually(t, "BBDone terminal started", func() bool {
+		mu.Lock()
+		defer mu.Unlock()
+		if a.roleRestore == nil || a.roleRestore.current != "BBDone" {
+			return false
+		}
+		for _, s := range a.terminals.All() {
+			if strings.Contains(s.Terminal.Text(), "s-bb") {
+				bbID = s.ID
+				return true
+			}
+		}
+		return false
+	})
+	mu.Lock()
+	a.agents[bbID] = agentInfo{Kind: agent.Claude, Status: agent.Idle}
+	mu.Unlock()
+
+	// Wait until CCActive is actively restoring (mid-awaitRoleAgent), then
+	// snapshot as if Jun is quitting mid-restore.
+	eventually(t, "CCActive restoring", func() bool {
+		mu.Lock()
+		defer mu.Unlock()
+		if a.roleRestore == nil || a.roleRestore.current != "CCActive" {
+			return false
+		}
+		for _, s := range a.terminals.All() {
+			if s.ID != bbID && strings.Contains(s.Terminal.Text(), "s-cc") {
+				return true
+			}
+		}
+		return false
+	})
+
+	mu.Lock()
+	a.snapshotOpenRoles()
+	mu.Unlock()
+	close(stop)
+
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("runRoleRestore did not stop promptly")
+	}
+
+	loaded, err := roles.Load(a.rolesPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantOpen := map[string]bool{
+		"AAFailed":  false, // failed with warn before quit
+		"BBDone":    true,  // already restored & running
+		"CCActive":  true,  // mid-restore (still pending)
+		"DDLater":   true,  // not yet reached (still pending)
+		"EEOffline": false, // offline
+	}
+	for name, want := range wantOpen {
+		r, ok := loaded.Named(name)
+		if !ok {
+			t.Fatalf("role %q missing from saved roles", name)
+		}
+		if r.Open != want {
+			t.Errorf("role %q Open = %v, want %v", name, r.Open, want)
+		}
+	}
+}
