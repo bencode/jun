@@ -81,13 +81,33 @@ func (a *app) toolMessage(req tool.Request, callers []int) (uint64, error) {
 	if r, ok := a.terminalRole(a.roles, caller); ok {
 		from = r.Name
 	}
-	id := a.lastMessage + 1
-	m := message{ID: id, Time: time.Now(), Kind: kind, Title: req.Title, Text: req.Text, From: from,
-		Project: project, Link: target, Task: req.Task}
-	if err := a.setMessages(append(slices.Clone(a.messages), m), id); err != nil {
+	return a.appendMessage(message{Time: time.Now(), Kind: kind, Title: req.Title, Text: req.Text, From: from,
+		Project: project, Link: target, Task: req.Task})
+}
+
+// postSystemMessage adds a Jun-originated message (no caller terminal) and
+// persists it. Link is normalized via messageTarget when non-nil.
+func (a *app) postSystemMessage(kind tool.MessageKind, title, text string, project *layout.Project, link *tool.Target) (uint64, error) {
+	id, err := a.appendMessage(message{
+		Time:    time.Now(),
+		Kind:    cmp.Or(kind, tool.MessageInfo),
+		Title:   title,
+		Text:    text,
+		Project: project,
+		Link:    a.messageTarget(link),
+	})
+	if err == nil && a.window != nil {
+		a.window.Invalidate()
+	}
+	return id, err
+}
+
+func (a *app) appendMessage(m message) (uint64, error) {
+	m.ID = a.lastMessage + 1
+	if err := a.setMessages(append(slices.Clone(a.messages), m), m.ID); err != nil {
 		return 0, err
 	}
-	return id, nil
+	return m.ID, nil
 }
 
 // messageTarget is what a message links to, as it is kept: a terminal

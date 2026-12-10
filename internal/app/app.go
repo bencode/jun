@@ -98,6 +98,7 @@ type app struct {
 	names           map[terminal.ID]string      // what agents call terminals, given with terminals update
 	roles           roles.Book                  // names that last, with their sessions
 	rolesPath       string                      // the file roles are kept in; none: they are not
+	roleRestore     *roleRestoreState           // progress while startup role restore is running; nil when idle
 	goals           goals.Book                  // what the user means to get done, kept across runs
 	goalsPath       string                      // the file goals are kept in; none: they are not
 	timers          map[terminal.ID]agentTimer  // when to signal the agents in terminals, set with terminals update
@@ -215,6 +216,7 @@ func Run() error {
 			a.restoreLoops(path)
 		}
 		a.startAgentPoller(stopAgents)
+		a.startRoleRestore(stopAgents)
 		a.focusCurrentPerspective()
 		a.window.Invalidate()
 		a.checkCurrentDirectory()

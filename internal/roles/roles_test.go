@@ -120,3 +120,54 @@ func TestRolesRefuseABrokenFile(t *testing.T) {
 		}
 	}
 }
+
+func TestSessionProjectRoundTripAndSetSessionProject(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "roles.json")
+	s1 := session("s1")
+	s1.Project = "jun"
+	s2 := session("s2")
+	book := Take(Book{}, "Euler", s1)
+	book = Take(book, "Euler", s2)
+
+	// SetSessionProject updates only the latest session of the role and does not
+	// mutate the caller's slice.
+	updated := SetSessionProject(book, "euler", "brain")
+	if got := book.Memory(book.Roles[0].ID); got[0].Project != "jun" || got[1].Project != "" {
+		t.Fatalf("caller mutated: %+v", got)
+	}
+	mem := updated.Memory(updated.Roles[0].ID)
+	if mem[0].Project != "jun" || mem[1].Project != "brain" {
+		t.Fatalf("unexpected projects: %+v", mem)
+	}
+
+	// No-op calls return an equal book.
+	for _, same := range []Book{
+		SetSessionProject(updated, "Euler", "brain"),
+		SetSessionProject(updated, "Euler", ""),
+		SetSessionProject(updated, "nobody", "brain"),
+	} {
+		if !reflect.DeepEqual(same, updated) {
+			t.Fatalf("unexpected change: %+v", same)
+		}
+	}
+
+	// Take on an already-taken session records a newly provided Project.
+	s2Moved := s2
+	s2Moved.Project = "jun"
+	moved := Take(updated, "Euler", s2Moved)
+	if got := moved.Memory(moved.Roles[0].ID)[1].Project; got != "jun" {
+		t.Fatalf("Take did not update Project: %q", got)
+	}
+
+	// Save + Load round-trip preserves Session.Project.
+	if err := Save(path, moved); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(loaded, moved) {
+		t.Fatalf("loaded %+v, want %+v", loaded, moved)
+	}
+}
