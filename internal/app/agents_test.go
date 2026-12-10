@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/bencode/jun/internal/agent"
+	"github.com/bencode/jun/internal/goals"
 	"github.com/bencode/jun/internal/layout"
 	"github.com/bencode/jun/internal/terminal"
 	"github.com/egoist/mygo/ui"
@@ -189,7 +190,8 @@ func TestAgentsGroupUnderTheirLead(t *testing.T) {
 	if got := a.agentOrder(); !slices.Equal(got, want) {
 		t.Fatalf("order %v, want %v", got, want)
 	}
-	for _, heading := range []string{"Waiting 6", "Idle 1"} {
+	// A heading counts its agents in its status, then all under it.
+	for _, heading := range []string{"Waiting 3 · 6", "Idle 1"} {
 		if !tt.HasText(heading) {
 			t.Fatalf("missing heading %q", heading)
 		}
@@ -203,6 +205,31 @@ func TestAgentsGroupUnderTheirLead(t *testing.T) {
 	}
 	if mark(lead.ID) || !mark(m1.ID) || !mark(shell.ID) || !strings.Contains(a.agentLabel(m2), fmt.Sprintf("#%d", lead.ID)) {
 		t.Fatal("marks of leads: the group's lead is marked, or another lead is not")
+	}
+}
+
+func TestAgentRowsShowTheTaskTheyDo(t *testing.T) {
+	a, tt, sessions := agentsApp(t)
+	a.names[sessions[0].ID] = "Gauss"
+	early, late := time.Date(2026, 12, 1, 9, 0, 0, 0, time.Local), time.Date(2026, 12, 2, 9, 0, 0, 0, time.Local)
+	a.goals = goals.Book{
+		LastGoal: 1, LastTask: 4,
+		Goals: []goals.Goal{{ID: 1, Title: "Ship", State: goals.GoalOpen}},
+		Tasks: []goals.Task{
+			{ID: 1, Goal: 1, Title: "Older and more urgent", Owner: "gauss", State: goals.TaskDoing, Priority: goals.P1, Started: &early},
+			{ID: 2, Goal: 1, Title: "Latest at P1", Owner: "Gauss", State: goals.TaskDoing, Priority: goals.P1, Started: &late},
+			{ID: 3, Goal: 1, Title: "Latest of all", Owner: "Gauss", State: goals.TaskDoing, Started: &late},
+			{ID: 4, Goal: 1, Title: "Done", Owner: "Gauss", State: goals.TaskDone},
+		},
+	}
+	tt.Frame()
+	// The most urgent task first, of those the latest started; the rest
+	// counted, the ended ones not.
+	if !tt.HasText("T2 Latest at P1 +2") {
+		t.Fatalf("row of Gauss shows %v", tt.Texts())
+	}
+	if label := a.agentLabel(sessions[0]); !strings.HasPrefix(label, "Gauss, T2 Latest at P1 +2,") {
+		t.Fatalf("label %q", label)
 	}
 }
 

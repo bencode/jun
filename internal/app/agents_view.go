@@ -1,10 +1,13 @@
 package app
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
+	"time"
 
 	"github.com/bencode/jun/internal/agent"
+	"github.com/bencode/jun/internal/goals"
 	"github.com/bencode/jun/internal/layout"
 	"github.com/bencode/jun/internal/terminal"
 	"github.com/bencode/jun/internal/theme"
@@ -65,7 +68,7 @@ const memberIndent float32 = 18
 // agentList lists the groups of agents under a heading for the status of
 // their most urgent agent, in compact rows when rows would not fit, and
 // with the idle ones folded under their heading when compact rows would
-// not either. A heading counts the agents under it.
+// not either. A heading counts the agents in its status, then all under it.
 func (a *app) agentList(c *ui.Context, st *agentsViewState, groups [][]*terminal.Session, height float32, follow bool) {
 	var sections [][][]*terminal.Session
 	for i, group := range groups {
@@ -79,7 +82,7 @@ func (a *app) agentList(c *ui.Context, st *agentsViewState, groups [][]*terminal
 		ui.Column(c).FillWidth().Gap(rowGap).Children(func() {
 			for _, section := range sections {
 				status := a.urgency(section[0])
-				heading := fmt.Sprintf("%s %d", a.statusName(status), len(slices.Concat(section...)))
+				heading := a.sectionHeading(slices.Concat(section...), status)
 				if status == agent.Idle && foldIdle && !st.idleOpen {
 					ui.ButtonBase(c).FillWidth().Height(groupHeight).Padding(0, 10).Radius(4).Justify(ui.Start).Children(func() {
 						ui.Text(c, heading+" ▸").FontSize(theme.Caption).TextColor(a.theme.TextMuted)
@@ -100,6 +103,16 @@ func (a *app) agentList(c *ui.Context, st *agentsViewState, groups [][]*terminal
 			}
 		})
 	})
+}
+
+// sectionHeading names the status of a section and counts its agents in
+// that status, then, when others come with them in their groups, all.
+func (a *app) sectionHeading(sessions []*terminal.Session, status agent.Status) string {
+	n := len(slices.DeleteFunc(slices.Clone(sessions), func(s *terminal.Session) bool { return a.agents[s.ID].Status != status }))
+	if n == len(sessions) {
+		return fmt.Sprintf("%s %d", a.statusName(status), n)
+	}
+	return fmt.Sprintf("%s %d · %d", a.statusName(status), n, len(sessions))
 }
 
 // groupRow shows the agent at index i of its group: the lead as any row,
@@ -196,7 +209,7 @@ func (a *app) compactHeading(c *ui.Context, s *terminal.Session, info agentInfo,
 	ui.Box(c).Width(8).Height(8).Radius(4).Shrink(0).Background(a.statusColor(info.Status))
 	a.terminalNumber(c, s)
 	a.terminalName(c, s)
-	ui.Text(c, a.agentTitle(s)).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
+	ui.Text(c, a.rowTitle(s)).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
 	a.leadMark(c, s, groupLead)
 	a.timerMark(c, s)
 	a.heldMark(c, s)
@@ -230,7 +243,7 @@ func (a *app) agentHeading(c *ui.Context, s *terminal.Session, info agentInfo, g
 		ui.Row(c).FillWidth().Gap(4).AlignItems(ui.Center).Children(func() {
 			a.terminalNumber(c, s)
 			a.terminalName(c, s)
-			ui.Text(c, a.agentTitle(s)).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
+			ui.Text(c, a.rowTitle(s)).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
 		})
 		ui.Text(c, s.ProjectName+" · "+agentName(info.Kind)).FontSize(theme.Caption).TextColor(a.theme.TextMuted).SingleLine().Ellipsis("…")
 	})
@@ -291,9 +304,44 @@ func (a *app) agentTitle(s *terminal.Session) string {
 	return a.sessionTitle(s)
 }
 
+// rowTitle is what an agent's row says it works on: the task it does, with
+// how many more it does, else its title, unless that is only the command
+// that started it or Pi's directory.
+func (a *app) rowTitle(s *terminal.Session) string {
+	if t, more, ok := a.ownerTask(a.names[s.ID]); ok {
+		title := fmt.Sprintf("T%d %s", t.ID, t.Title)
+		if more > 0 {
+			title += fmt.Sprintf(" +%d", more)
+		}
+		return title
+	}
+	if agent.IsCommandTitle(s.Terminal.Title()) {
+		return ""
+	}
+	return a.agentTitle(s)
+}
+
+// ownerTask is the task the named role does, the most urgent and of those
+// the latest started, with how many more it does.
+func (a *app) ownerTask(name string) (goals.Task, int, bool) {
+	if name == "" {
+		return goals.Task{}, 0, false
+	}
+	doing := goals.SelectTasks(a.goals, goals.TaskFilter{States: []goals.TaskState{goals.TaskDoing}, Owner: name})
+	if len(doing) == 0 {
+		return goals.Task{}, 0, false
+	}
+	started := func(t goals.Task) time.Time { return *cmp.Or(t.Started, &t.Created) }
+	t := slices.MinFunc(doing, func(x, y goals.Task) int {
+		return cmp.Or(cmp.Compare(slices.Index(goals.Priorities, x.Priority), slices.Index(goals.Priorities, y.Priority)),
+			started(y).Compare(started(x)))
+	})
+	return t, len(doing) - 1, true
+}
+
 func (a *app) agentLabel(s *terminal.Session) string {
 	info := a.agents[s.ID]
-	label := fmt.Sprintf("%s, %s, %s %s", a.agentTitle(s), a.statusName(info.Status), s.ProjectName, agentName(info.Kind))
+	label := fmt.Sprintf("%s, %s, %s %s", a.rowTitle(s), a.statusName(info.Status), s.ProjectName, agentName(info.Kind))
 	if name := a.names[s.ID]; name != "" {
 		label = name + ", " + label
 	}

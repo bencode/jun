@@ -50,6 +50,7 @@ var (
 	agyQuestionCursor  = regexp.MustCompile(`(?m)^\s*[›>]\s+(?:\d+\.|\[[ xX]\])`)
 	agyQuestionFooter  = regexp.MustCompile(`(?i)(?:←/→ to navigate|\benter to (?:select|submit|confirm)\b)`)
 	titlePrefix        = regexp.MustCompile(`^(?:\[\s*.\s*\]\s*Action Required\s*\|\s*|[⠀-⣿✳◐◑]\s*)`)
+	commandTitle       = regexp.MustCompile(`^(?:(?:agy|claude|codex|pi|reclaude|claude-\S+)\s.*--(?:resume|session)\b|π - \S)`)
 )
 
 // A live dialog is anchored to the bottom of the screen; a resolved one
@@ -163,4 +164,10 @@ func detectAgyStatus(title, screen string) Status {
 // DisplayTitle drops the status prefixes agents put in their titles.
 func DisplayTitle(title string) string {
 	return strings.TrimSpace(titlePrefix.ReplaceAllString(strings.TrimSpace(title), ""))
+}
+
+// IsCommandTitle tells a title that says nothing of the agent's work: the
+// command that started it, as a shell shows it, or Pi's "π - <dir>".
+func IsCommandTitle(title string) bool {
+	return commandTitle.MatchString(DisplayTitle(title))
 }
