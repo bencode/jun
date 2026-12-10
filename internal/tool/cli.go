@@ -18,7 +18,7 @@ import (
 var errHelp = errors.New("help")
 
 // commands are the words that may follow "tool", those parse takes.
-var commands = []string{"help", "terminals", "watch", "screen", "open", "close", "back", "forward", "send", "message", "goal", "task", "run", "join", "leave", "loop"}
+var commands = []string{"help", "terminals", "watch", "screen", "open", "close", "back", "forward", "send", "message", "goal", "task", "run", "stop", "join", "leave", "loop"}
 
 // MistakenCommand tells, for the words jun was started with, how to run
 // the tool command they look like when "tool" was left out, as "jun open

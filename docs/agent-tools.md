@@ -43,6 +43,7 @@ Or copy the folders in `skills/` to `~/.claude/skills/` for Claude Code (`$CLAUD
 | `jun tool task [--all \| --state <state>…] [--owner <role>] [--project <name>] [--goal <id>] [--match <text>]` / `task <id>` | The tasks, as a JSON array, by their goals / a task, whole, with its goals |
 | `jun tool task add …` / `task update <id> …` / `task delete <id>` | Adds a task and prints its id / changes it / takes it out. The others print nothing. |
 | `jun tool run [--project <name>] [--dir <path>] [--open] <command…>` | Starts a terminal running the command. Prints its id. |
+| `jun tool stop <id\|name>` | Gracefully exits an idle agent (saving its session), then ends the terminal (by id or running name). Prints nothing. |
 | `jun tool join <id>` | Makes the agent in that terminal the caller's lead. Prints nothing. |
 | `jun tool leave` | Drops the caller's lead. Prints nothing. |
 | `jun tool loop <every> [--dir <path>] <command…>` | Runs the command every interval in a terminal of its own. Prints the loop's id. |
@@ -89,7 +90,7 @@ Terminals with closed tabs are listed too: their shells keep running. Terminals 
 
 `terminals update <id>` changes a terminal: its name, its timer, its lead, or any of them. Each option comes once, in any order. Any terminal may change any running one.
 
-`--name <name>` names a terminal, for you and agents to call it by, as in "hand this to Euler" or "what is Euler doing?". `send` takes the name directly; the other commands take the id from `terminals`.
+`--name <name>` names a terminal, for you and agents to call it by, as in "hand this to Euler" or "what is Euler doing?". `send` and `stop` take the name directly; the other commands take the id from `terminals`.
 
 - **Who**: an agent names itself, which makes the name a [role](#roles); another may name it too, as to bring a role back. A new name takes the place of the one before; `--name ''` drops it.
 - **A name** is one line of at most 64 bytes, not a number, and no other running terminal's, whatever its case.
@@ -175,7 +176,7 @@ A resource names something in Jun. `open` and `message --link` take these forms 
 
 | Target | `open` | `close` |
 |---|---|---|
-| `terminal:<id>` | Shows the terminal's tab, switching project and perspective as needed, and reopens its tab when it was closed. With `--peek`, an agent's terminal shows in the [peek drawer](agents-view.md#peek) instead, or its tab when that is on screen. | Closes its tab in the current perspective. The shell keeps running. |
+| `terminal:<id>` | Shows the terminal's tab, switching project and perspective as needed, and reopens its tab when it was closed. With `--peek`, an agent's terminal shows in the [peek drawer](agents-view.md#peek) instead, or its tab when that is on screen. | Closes its tab in the current perspective. The shell and agent keep running; use [`stop`](#run-stop-and-loop) to end the terminal. |
 | `diff:<id>` | Opens the changes of the branch the terminal is on, as its agent's Review Changes does, in the current perspective. With `--in <perspective>`, first switches to that perspective of the terminal's project, made when there is none. | Closes the Diff of that branch in the current perspective. |
 | `file:<path>` | Opens the file in a tab of its own, read-only, wherever it is: see [Files](files.md#files-outside-the-project). Opened again, the file is read again. | Closes its tab in the current perspective |
 | `project:<name>` | Switches to the project | — |
@@ -337,15 +338,19 @@ Goals and tasks are what the user means to get done, kept in `goals.json` beside
 
 Absent fields have no value. Jun reads `goals.json` at startup only: quit it before editing the file by hand. A file it cannot read is left as it is and reported, and changes then last while Jun runs.
 
-### run and loop
+### run, stop and loop
 
-Both run a command in a terminal of the caller's project, in `--dir`, by default the caller's current directory. The terminal has no tab: `open terminal:<id>` shows it, and `terminals` lists it.
+`run` and `loop` start a command in a terminal of the caller's project, in `--dir`, by default the caller's current directory. The terminal has no tab: `open terminal:<id>` shows it, and `terminals` lists it. `stop` is the counterpart to `run`: it ends a terminal cleanly instead of only closing its tab (`close terminal:`).
 
 - **`run --project <name>`** starts the terminal in that project instead, whatever the case of its name, in the project's directory unless `--dir` says otherwise. A project that does not exist is status 1.
 - **A terminal an agent runs** has that agent as its [lead](#join-and-leave). One that a shell or a loop runs has none.
 
 - **The command**: the words after the options, joined by spaces into one command line, as `ssh` joins them. Quote a command whose own quotes must stay: `run 'git commit -m "a b"'`.
 - **run** types the command into a new shell, as if you had, so your shell's configuration applies; the shell stays once the command ends. `run codex` starts Codex there. With `--open`, the terminal shows in a tab, focused, under the same rules as `open`.
+- **stop `<id|name>`** ends a terminal cleanly, taking a terminal id or a running terminal's name (case-insensitive, required).
+  - **Idle agent**: sends its exit command (`/exit` for Claude Code and Antigravity CLI, `/quit` for Codex and Pi) so its session is saved cleanly and its role becomes offline, waits up to 8 seconds for the agent to leave the foreground, then closes the shell so no empty terminal stays behind. It never force-kills an agent: if the agent does not exit in time, `stop` returns status 1 and leaves the terminal alive to inspect with `screen`.
+  - **Refused**: when the agent is `working` or `waiting`, has text in its input box or held messages waiting to be sent, is already stopping, or is a loop (use `loop cancel <id>`).
+  - **Plain shell** (no agent): ends the shell directly.
 - **loop** runs the command again and again, each run the interval after the one before ends, so that runs never overlap. The interval is written as `90s`, `5m` or `1h`, at least `1m`.
   - It runs with `$SHELL -l -c`, as a script runs: your login files apply, not `.zshrc`. Write absolute paths, or `"$JUN_BIN"`.
   - Each run shows in the loop's terminal with its time and exit status.

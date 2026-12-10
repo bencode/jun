@@ -18,6 +18,7 @@ func (a *app) reapExitedTerminals(focused layout.ViewID) bool {
 	maps.DeleteFunc(a.leads, func(led, lead terminal.ID) bool { return slices.Contains(closed, led) || slices.Contains(closed, lead) })
 	maps.DeleteFunc(a.names, func(id terminal.ID, _ string) bool { return slices.Contains(closed, id) })
 	maps.DeleteFunc(a.timers, func(id terminal.ID, _ agentTimer) bool { return slices.Contains(closed, id) })
+	maps.DeleteFunc(a.stopping, func(id terminal.ID, _ bool) bool { return slices.Contains(closed, id) })
 	beforeLoops := len(a.loops)
 	maps.DeleteFunc(a.loops, func(id terminal.ID, _ loop) bool { return slices.Contains(closed, id) })
 	var destination layout.RegionID

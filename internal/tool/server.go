@@ -22,7 +22,7 @@ type Server struct {
 	closed   chan struct{}
 }
 
-const exchangeTimeout = 10 * time.Second
+const exchangeTimeout = 15 * time.Second
 
 // Start serves handle at path, a socket only the user can connect to. A
 // socket left there by a Jun that ended is replaced; one that answers is

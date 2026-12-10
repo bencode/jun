@@ -46,6 +46,7 @@ const (
 	OpUpdateMessage Op = "update-message"
 	OpDeleteMessage Op = "delete-message" // takes out the message of Request.Message
 	OpRun           Op = "run"
+	OpStop          Op = "stop"        // gracefully exits an agent if any, then ends the terminal
 	OpLoop          Op = "loop"        // registers one
 	OpLoops         Op = "loops"       // lists them
 	OpCancelLoop    Op = "cancel-loop" // the one of Request.Terminal

@@ -61,6 +61,9 @@ func parse(args []string, stdin io.Reader) (Request, error) {
 	if command == "run" {
 		return parseRun(rest)
 	}
+	if command == "stop" {
+		return parseStop(rest)
+	}
 	if command == "loop" {
 		return parseLoop(rest)
 	}
@@ -171,6 +174,21 @@ func parseSend(args []string, stdin io.Reader) (Request, error) {
 		return Request{}, err
 	}
 	req := Request{Op: OpSend, Terminal: id, Text: text}
+	if name != "" {
+		req.Name = &name
+	}
+	return req, nil
+}
+
+func parseStop(args []string) (Request, error) {
+	if len(args) != 1 || isFlag(args[0]) {
+		return Request{}, errors.New("stop takes a terminal id or name")
+	}
+	id, name, err := parseTerminalRef(args[0])
+	if err != nil {
+		return Request{}, err
+	}
+	req := Request{Op: OpStop, Terminal: id}
 	if name != "" {
 		req.Name = &name
 	}
