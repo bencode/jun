@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"log"
 	"maps"
 	"os"
 	"path/filepath"
@@ -87,8 +88,11 @@ func removeLoopStatus(path string) {
 	if path == "" {
 		return
 	}
-	_ = os.Remove(path)
-	_ = os.Remove(path + ".tmp")
+	for _, p := range []string{path, path + ".tmp"} {
+		if err := os.Remove(p); err != nil && !errors.Is(err, os.ErrNotExist) {
+			log.Printf("Jun: remove loop status %q: %v", p, err)
+		}
+	}
 }
 
 // toolLoop starts a terminal of the caller's project running the command

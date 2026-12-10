@@ -180,4 +180,15 @@ func TestSchedulesViewOrdersLoopsAndTimersAndPeeks(t *testing.T) {
 	if !a.terminalOnScreen(okLoop.ID) || a.peek.id != 0 {
 		t.Fatalf("⌘-click did not reveal loop tab (onScreen=%v, peek=%d)", a.terminalOnScreen(okLoop.ID), a.peek.id)
 	}
+
+	// Clicking a timer whose agent exited back to the shell reveals its tab instead of a stale peek.
+	delete(a.agents, agentSess.ID)
+	tt.Frame()
+	if err := tt.Click("拉格朗日"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !a.terminalOnScreen(agentSess.ID) || a.peek.id != 0 {
+		t.Fatalf("clicking non-agent timer did not reveal tab (onScreen=%v, peek=%d)", a.terminalOnScreen(agentSess.ID), a.peek.id)
+	}
 }

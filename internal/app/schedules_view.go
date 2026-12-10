@@ -2,7 +2,9 @@ package app
 
 import (
 	"cmp"
+	"errors"
 	"fmt"
+	"log"
 	"os"
 	"slices"
 	"strconv"
@@ -70,6 +72,9 @@ func readLoopStates(files map[terminal.ID]string) map[terminal.ID]loopState {
 	for id, path := range files {
 		data, err := os.ReadFile(path)
 		if err != nil {
+			if !errors.Is(err, os.ErrNotExist) {
+				log.Printf("Jun: read loop status %q: %v", path, err)
+			}
 			continue
 		}
 		if st, ok := parseLoopState(data); ok {
@@ -247,7 +252,7 @@ func (a *app) scheduleList(c *ui.Context, rows []scheduleRow, now time.Time) {
 		}
 		return rows[i].key()
 	}
-	st.Label = func(i int) string { return a.scheduleRowLabel(rows[i], now) }
+	st.Label = func(i int) string { return a.scheduleRowLabel(rows[i]) }
 
 	clicked := false
 	list := ui.List(c, st, len(rows), func(i int) {
@@ -289,7 +294,7 @@ func (a *app) scheduleRowView(c *ui.Context, r scheduleRow, now time.Time, chose
 
 	size := a.messageSize()
 	muted := a.messageMuted(chosen)
-	dot := a.scheduleDotColor(r, now)
+	dot := a.scheduleDotColor(r, now, chosen)
 
 	row.Children(func() {
 		// Line 1: status dot, type pill, cadence, #id, command or "role: text".
@@ -417,6 +422,12 @@ func (a *app) openSchedule(r scheduleRow, reveal bool) {
 	if r.terminal == 0 {
 		return
 	}
+	if r.kind == scheduleTimer {
+		if _, isAgent := a.agents[r.terminal]; !isAgent {
+			a.revealSession(r.terminal)
+			return
+		}
+	}
 	a.clickAgent(r.terminal, reveal)
 }
 
@@ -433,14 +444,17 @@ func (a *app) loopStatusColor(st loopState) ui.Color {
 	return a.theme.TextMuted
 }
 
-func (a *app) scheduleDotColor(r scheduleRow, now time.Time) ui.Color {
+func (a *app) scheduleDotColor(r scheduleRow, now time.Time, chosen bool) ui.Color {
+	color := a.theme.Accent
 	if r.kind == scheduleLoop {
-		return a.loopStatusColor(loopState{running: r.running, hasExit: r.hasExit, exitCode: r.exitCode})
+		color = a.loopStatusColor(loopState{running: r.running, hasExit: r.hasExit, exitCode: r.exitCode})
+	} else if !r.nextAt.IsZero() && !r.nextAt.After(now) {
+		color = a.theme.Warning
 	}
-	if !r.nextAt.IsZero() && !r.nextAt.After(now) {
-		return a.theme.Warning
+	if chosen && color == a.theme.Accent {
+		return a.theme.AccentText
 	}
-	return a.theme.Accent
+	return color
 }
 
 func (a *app) scheduleKindLabel(kind scheduleKind) string {
@@ -463,7 +477,7 @@ func (a *app) scheduleTooltip(r scheduleRow) string {
 	return cmp.Or(r.text, r.name, fmt.Sprintf("#%d", r.terminal))
 }
 
-func (a *app) scheduleRowLabel(r scheduleRow, now time.Time) string {
+func (a *app) scheduleRowLabel(r scheduleRow) string {
 	if r.heading != "" {
 		return r.heading
 	}
