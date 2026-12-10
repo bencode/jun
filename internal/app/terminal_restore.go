@@ -55,7 +55,9 @@ func (a *app) restoreTerminals() {
 // never spawn empty shells; non-terminal tabs and layout stay intact.
 func (a *app) dropSavedTerminals() {
 	for _, view := range a.terminalViews() {
-		_ = a.state.CloseView(view.ID)
+		if err := a.state.CloseView(view.ID); err != nil {
+			log.Printf("drop saved terminal %d: %v", view.ID, err)
+		}
 	}
 }
 
