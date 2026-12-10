@@ -108,7 +108,12 @@ func (a *app) agentList(c *ui.Context, st *agentsViewState, groups [][]*terminal
 // sectionHeading names the status of a section and counts its agents in
 // that status, then, when others come with them in their groups, all.
 func (a *app) sectionHeading(sessions []*terminal.Session, status agent.Status) string {
-	n := len(slices.DeleteFunc(slices.Clone(sessions), func(s *terminal.Session) bool { return a.agents[s.ID].Status != status }))
+	n := 0
+	for _, s := range sessions {
+		if a.agents[s.ID].Status == status {
+			n++
+		}
+	}
 	if n == len(sessions) {
 		return fmt.Sprintf("%s %d", a.statusName(status), n)
 	}
@@ -309,7 +314,7 @@ func (a *app) agentTitle(s *terminal.Session) string {
 // that started it or Pi's directory.
 func (a *app) rowTitle(s *terminal.Session) string {
 	if t, more, ok := a.ownerTask(a.names[s.ID]); ok {
-		title := fmt.Sprintf("T%d %s", t.ID, t.Title)
+		title := taskNumber(t.ID) + " " + t.Title
 		if more > 0 {
 			title += fmt.Sprintf(" +%d", more)
 		}
@@ -341,7 +346,10 @@ func (a *app) ownerTask(name string) (goals.Task, int, bool) {
 
 func (a *app) agentLabel(s *terminal.Session) string {
 	info := a.agents[s.ID]
-	label := fmt.Sprintf("%s, %s, %s %s", a.rowTitle(s), a.statusName(info.Status), s.ProjectName, agentName(info.Kind))
+	label := fmt.Sprintf("%s, %s %s", a.statusName(info.Status), s.ProjectName, agentName(info.Kind))
+	if title := a.rowTitle(s); title != "" {
+		label = title + ", " + label
+	}
 	if name := a.names[s.ID]; name != "" {
 		label = name + ", " + label
 	}
