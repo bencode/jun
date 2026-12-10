@@ -122,95 +122,97 @@ func (a *app) runRoleRestore(stop <-chan struct{}, onUI func(func()) bool, queue
 	}
 }
 
+type restorePlan struct {
+	name    string
+	sess    roles.Session
+	project *layout.Project
+	cmd     string
+}
+
 // restoreOneRole restores a single role sequentially. It returns false only
 // when Jun is closing (stop closed / onUI returned false).
 func (a *app) restoreOneRole(stop <-chan struct{}, onUI func(func()) bool, index, total int, roleName string) bool {
-	var (
-		skip    bool
-		sess    roles.Session
-		project *layout.Project
-		cmd     string
-	)
+	var plan restorePlan
+	var ready bool
 	if !onUI(func() {
 		a.roleRestore = &roleRestoreState{index: index, total: total, current: roleName}
 		a.invalidateWindow()
-		if a.heldTerminals()[roles.Key(roleName)] != 0 {
-			skip = true
-			return
-		}
-		cur, ok := a.roles.Named(roleName)
-		if !ok {
-			skip = true
-			return
-		}
-		roleName = cur.Name
-		memory := a.roles.Memory(cur.ID)
-		if len(memory) == 0 {
-			a.failRoleRestore(cur.Name, nil, "role has no recorded session")
-			skip = true
-			return
-		}
-		sess = memory[len(memory)-1]
-		project = a.resolveRoleProject(sess)
-		if sess.Agent == string(agent.Pi) && sess.Path == "" {
-			a.failRoleRestore(cur.Name, project, "pi session has no session file path")
-			skip = true
-			return
-		}
-		if project == nil {
-			reason := fmt.Sprintf("project %q not found", sess.Project)
-			if sess.Project == "" {
-				reason = fmt.Sprintf("no project matches directory %q", sess.Dir)
-			}
-			a.failRoleRestore(cur.Name, nil, reason)
-			skip = true
-			return
-		}
-		var err error
-		cmd, err = history.ResumeCommand(history.Session{
-			Agent: sess.Agent, ID: sess.ID, Path: sess.Path, Home: sess.Home,
-		}, a.resumeCommands())
-		if err != nil {
-			a.failRoleRestore(cur.Name, project, fmt.Sprintf("cannot build resume command: %v", err))
-			skip = true
-			return
-		}
+		plan, ready = a.prepareRoleRestore(roleName)
 	}) {
 		return false
 	}
-	if skip {
+	if !ready {
 		return true
 	}
-
-	if info, err := os.Stat(sess.Dir); err != nil || !info.IsDir() {
-		reason := fmt.Sprintf("directory %q is not a directory", sess.Dir)
+	if info, err := os.Stat(plan.sess.Dir); err != nil || !info.IsDir() {
+		reason := fmt.Sprintf("directory %q is not a directory", plan.sess.Dir)
 		if err != nil {
-			reason = fmt.Sprintf("directory %q: %v", sess.Dir, err)
+			reason = fmt.Sprintf("directory %q: %v", plan.sess.Dir, err)
 		}
-		return onUI(func() { a.failRoleRestore(roleName, project, reason) })
+		return onUI(func() { a.failRoleRestore(plan.name, plan.project, reason) })
 	}
-
 	var termID terminal.ID
-	if !onUI(func() {
-		if a.heldTerminals()[roles.Key(roleName)] != 0 {
-			skip = true
-			return
-		}
-		term, err := a.terminals.Create(project.Name, sess.Dir, a.invalidate())
-		if err != nil {
-			a.failRoleRestore(roleName, project, fmt.Sprintf("start terminal: %v", err))
-			skip = true
-			return
-		}
-		termID = term.ID
-		term.Terminal.Send([]byte(cmd + "\r"))
-	}) {
+	var started bool
+	if !onUI(func() { termID, started = a.startRestoreTerminal(plan) }) {
 		return false
 	}
-	if skip {
+	if !started {
 		return true
 	}
+	return a.awaitRoleAgent(stop, onUI, plan, termID)
+}
 
+func (a *app) prepareRoleRestore(name string) (restorePlan, bool) {
+	if a.heldTerminals()[roles.Key(name)] != 0 {
+		return restorePlan{}, false
+	}
+	cur, ok := a.roles.Named(name)
+	if !ok {
+		return restorePlan{}, false
+	}
+	memory := a.roles.Memory(cur.ID)
+	if len(memory) == 0 {
+		a.failRoleRestore(cur.Name, nil, "role has no recorded session")
+		return restorePlan{}, false
+	}
+	sess := memory[len(memory)-1]
+	project := a.resolveRoleProject(sess)
+	if sess.Agent == string(agent.Pi) && sess.Path == "" {
+		a.failRoleRestore(cur.Name, project, "pi session has no session file path")
+		return restorePlan{}, false
+	}
+	if project == nil {
+		reason := fmt.Sprintf("project %q not found", sess.Project)
+		if sess.Project == "" {
+			reason = fmt.Sprintf("no project matches directory %q", sess.Dir)
+		}
+		a.failRoleRestore(cur.Name, nil, reason)
+		return restorePlan{}, false
+	}
+	cmd, err := history.ResumeCommand(history.Session{
+		Agent: sess.Agent, ID: sess.ID, Path: sess.Path, Home: sess.Home,
+	}, a.resumeCommands())
+	if err != nil {
+		a.failRoleRestore(cur.Name, project, fmt.Sprintf("cannot build resume command: %v", err))
+		return restorePlan{}, false
+	}
+	return restorePlan{name: cur.Name, sess: sess, project: project, cmd: cmd}, true
+}
+
+func (a *app) startRestoreTerminal(plan restorePlan) (terminal.ID, bool) {
+	if a.heldTerminals()[roles.Key(plan.name)] != 0 {
+		return 0, false
+	}
+	term, err := a.terminals.Create(plan.project.Name, plan.sess.Dir, a.invalidate())
+	if err != nil {
+		a.failRoleRestore(plan.name, plan.project, fmt.Sprintf("start terminal: %v", err))
+		return 0, false
+	}
+	term.Terminal.Send([]byte(plan.cmd + "\r"))
+	return term.ID, true
+}
+
+func (a *app) awaitRoleAgent(stop <-chan struct{}, onUI func(func()) bool, plan restorePlan, termID terminal.ID) bool {
 	deadline := time.Now().Add(restoreAgentTimeout)
 	for {
 		var done, matched bool
@@ -218,36 +220,34 @@ func (a *app) restoreOneRole(stop <-chan struct{}, onUI func(func()) bool, index
 		if !onUI(func() {
 			s := a.terminals.Get(termID)
 			if s == nil || s.Exited() {
-				done = true
-				failReason = "terminal exited before agent started"
+				done, failReason = true, "terminal exited before agent started"
 				return
 			}
-			if roles.Key(a.names[termID]) == roles.Key(roleName) {
+			if roles.Key(a.names[termID]) == roles.Key(plan.name) {
 				done, matched = true, true
 				return
 			}
-			if info, ok := a.agents[termID]; ok && string(info.Kind) == sess.Agent {
+			if info, ok := a.agents[termID]; ok && string(info.Kind) == plan.sess.Agent {
 				done = true
-				if err := a.adoptRoleTerminal(s, roleName); err != nil {
+				if err := a.adoptRoleTerminal(s, plan.name); err != nil {
 					failReason = fmt.Sprintf("adopt role: %v", err)
 				} else {
 					matched = true
 					a.invalidateWindow()
 				}
-				return
 			}
 		}) {
 			return false
 		}
 		if done {
 			if !matched {
-				return a.cleanupFailedRestore(onUI, termID, roleName, project, failReason)
+				return a.cleanupFailedRestore(onUI, termID, plan.name, plan.project, failReason)
 			}
 			return true
 		}
 		if !time.Now().Before(deadline) {
-			reason := fmt.Sprintf("%s did not start within %s", sess.Agent, restoreAgentTimeout)
-			return a.cleanupFailedRestore(onUI, termID, roleName, project, reason)
+			reason := fmt.Sprintf("%s did not start within %s", plan.sess.Agent, restoreAgentTimeout)
+			return a.cleanupFailedRestore(onUI, termID, plan.name, plan.project, reason)
 		}
 		select {
 		case <-time.After(restorePollInterval):
