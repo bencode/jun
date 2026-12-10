@@ -55,6 +55,10 @@ func (a *app) viewContent(c *ui.Context, v *layout.View) {
 		a.tasksView(c)
 		return
 	}
+	if v.Kind == layout.ViewSchedules {
+		a.schedulesView(c)
+		return
+	}
 	if v.Kind == layout.ViewAllTasks {
 		a.allTasksView(c, v)
 		return

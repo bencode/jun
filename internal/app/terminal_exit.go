@@ -20,7 +20,14 @@ func (a *app) reapExitedTerminals(focused layout.ViewID) bool {
 	maps.DeleteFunc(a.timers, func(id terminal.ID, _ agentTimer) bool { return slices.Contains(closed, id) })
 	maps.DeleteFunc(a.stopping, func(id terminal.ID, _ bool) bool { return slices.Contains(closed, id) })
 	beforeLoops := len(a.loops)
-	maps.DeleteFunc(a.loops, func(id terminal.ID, _ loop) bool { return slices.Contains(closed, id) })
+	maps.DeleteFunc(a.loops, func(id terminal.ID, l loop) bool {
+		if slices.Contains(closed, id) {
+			delete(a.loopStates, id)
+			removeLoopStatus(l.statusFile)
+			return true
+		}
+		return false
+	})
 	var destination layout.RegionID
 	modal := a.palette.open || a.projectForm.open || a.perspectiveForm.open || a.projectRename.open || a.confirmation.open || a.errorOpen ||
 		a.persistence != nil && a.persistence.errorOpen

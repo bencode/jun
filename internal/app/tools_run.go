@@ -4,7 +4,10 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"log"
 	"maps"
+	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -19,10 +22,11 @@ import (
 // loop is a command a terminal runs again and again, every interval
 // after a run ends.
 type loop struct {
-	every   time.Duration
-	command string
-	project string
-	dir     string
+	every      time.Duration
+	command    string
+	project    string
+	dir        string
+	statusFile string // runtimeDir/loop-<seq>; "" disables status file writes
 }
 
 // toolRun starts a terminal in the caller's project, or the one asked for,
@@ -63,12 +67,32 @@ func (a *app) toolRun(req tool.Request, callers []int) (terminal.ID, error) {
 // startLoop starts a terminal in project and dir running the command every
 // interval, with no tab, and records it in a.loops.
 func (a *app) startLoop(project, dir string, every time.Duration, command string) (terminal.ID, error) {
-	s, err := a.terminals.CreateRunning(project, dir, loopProgram(every, command), a.invalidate())
+	statusFile := a.nextLoopStatusFile()
+	s, err := a.terminals.CreateRunning(project, dir, loopProgram(every, command, statusFile), a.invalidate())
 	if err != nil {
 		return 0, err
 	}
-	a.loops[s.ID] = loop{every: every, command: command, project: project, dir: dir}
+	a.loops[s.ID] = loop{every: every, command: command, project: project, dir: dir, statusFile: statusFile}
 	return s.ID, nil
+}
+
+func (a *app) nextLoopStatusFile() string {
+	if a.runtimeDir == "" {
+		return ""
+	}
+	a.loopSeq++
+	return filepath.Join(a.runtimeDir, fmt.Sprintf("loop-%d", a.loopSeq))
+}
+
+func removeLoopStatus(path string) {
+	if path == "" {
+		return
+	}
+	for _, p := range []string{path, path + ".tmp"} {
+		if err := os.Remove(p); err != nil && !errors.Is(err, os.ErrNotExist) {
+			log.Printf("Jun: remove loop status %q: %v", p, err)
+		}
+	}
 }
 
 // toolLoop starts a terminal of the caller's project running the command
@@ -98,9 +122,14 @@ func (a *app) toolLoop(req tool.Request, callers []int) (terminal.ID, error) {
 // toolLoops lists the loops whose terminals run, forgetting the others.
 func (a *app) toolLoops() []tool.Loop {
 	before := len(a.loops)
-	maps.DeleteFunc(a.loops, func(id terminal.ID, _ loop) bool {
+	maps.DeleteFunc(a.loops, func(id terminal.ID, l loop) bool {
 		s := a.terminals.Get(id)
-		return s == nil || s.Exited()
+		if s == nil || s.Exited() {
+			delete(a.loopStates, id)
+			removeLoopStatus(l.statusFile)
+			return true
+		}
+		return false
 	})
 	if len(a.loops) != before {
 		if err := a.saveLoops(); err != nil {
@@ -120,9 +149,12 @@ func (a *app) toolLoops() []tool.Loop {
 // would: the terminal then ends as a shell that exits does.
 func (a *app) toolCancelLoop(id terminal.ID) error {
 	s := a.terminals.Get(id)
-	if _, ok := a.loops[id]; !ok || s == nil || s.Exited() {
-		if _, had := a.loops[id]; had {
+	l, hasLoop := a.loops[id]
+	if !hasLoop || s == nil || s.Exited() {
+		if hasLoop {
 			delete(a.loops, id)
+			delete(a.loopStates, id)
+			removeLoopStatus(l.statusFile)
 			if err := a.saveLoops(); err != nil {
 				a.report(fmt.Errorf("%s: %w", a.text("Loops not kept", "loop 未保存"), err))
 			}
@@ -137,6 +169,8 @@ func (a *app) toolCancelLoop(id terminal.ID) error {
 		return fmt.Errorf("end loop %d: %w", id, err)
 	}
 	delete(a.loops, id)
+	delete(a.loopStates, id)
+	removeLoopStatus(l.statusFile)
 	if err := a.saveLoops(); err != nil {
 		a.report(fmt.Errorf("%s: %w", a.text("Loops not kept", "loop 未保存"), err))
 	}
@@ -180,15 +214,24 @@ func (a *app) invalidate() func() {
 
 // loopProgram runs the command every interval after a run ends, with the
 // user's shell as a script runs it, each run's time and exit status shown.
-func loopProgram(every time.Duration, command string) []string {
+// When statusFile is non-empty, each transition is atomically written there as
+// "<running|done> <startUnix> <endUnix> <exitCode>".
+func loopProgram(every time.Duration, command, statusFile string) []string {
 	const script = `printf '\033]0;loop %s: %s\007' "$2" "$3"
+last_end=0
+last_code=-1
 while :; do
+  start=$(date +%s)
+  [ -n "$5" ] && printf 'running %s %s %s\n' "$start" "$last_end" "$last_code" > "$5.tmp" && mv -f "$5.tmp" "$5"
   printf '\n── %s · %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$3"
   "$4" -l -c "$3"
-  printf '── exit %d · next in %s\n' "$?" "$2"
+  last_code=$?
+  last_end=$(date +%s)
+  [ -n "$5" ] && printf 'done %s %s %d\n' "$start" "$last_end" "$last_code" > "$5.tmp" && mv -f "$5.tmp" "$5"
+  printf '── exit %d · next in %s\n' "$last_code" "$2"
   sleep "$1"
 done`
-	return []string{"/bin/sh", "-c", script, "jun-loop", strconv.Itoa(int(every / time.Second)), everyLabel(every), command, terminal.UserShell()}
+	return []string{"/bin/sh", "-c", script, "jun-loop", strconv.Itoa(int(every / time.Second)), everyLabel(every), command, terminal.UserShell(), statusFile}
 }
 
 // everyLabel writes an interval as it is typed: 5m, not 5m0s.

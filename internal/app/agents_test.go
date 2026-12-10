@@ -123,7 +123,7 @@ func TestAgentCommandClickReopensClosedTabInItsProject(t *testing.T) {
 	column := a.state.CurrentPerspective().Columns[0]
 	view := column.Views[len(column.Views)-1]
 	if a.state.CurrentProject() != jun || column.Active != view.ID || a.bindings[view.ID] != hidden.ID ||
-		view.ProjectName != "Jun" || len(a.state.Global.Views) != 3 || !tt.Focused(contentLabel(a, view)) {
+		view.ProjectName != "Jun" || len(a.state.Global.Views) != 4 || !tt.Focused(contentLabel(a, view)) {
 		t.Fatal("click did not reopen the agent's session in its project's column")
 	}
 }

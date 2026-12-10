@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 	"maps"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -56,8 +57,9 @@ func TestLoopRunsInATerminalOfItsOwnUntilCancelled(t *testing.T) {
 	t.Setenv("SHELL", "/bin/sh") // the test app's shell ignores -l -c
 	dir := a.state.CurrentProject().CWD
 
-	// Runs repeat, each after the one before ends.
-	repeating, err := a.terminals.CreateRunning("Jun", dir, loopProgram(time.Second, "echo tick"), nil)
+	// Runs repeat, each after the one before ends, and record status to the runtime file.
+	statusPath := filepath.Join(t.TempDir(), "loop-status")
+	repeating, err := a.terminals.CreateRunning("Jun", dir, loopProgram(time.Second, "echo tick", statusPath), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -65,6 +67,19 @@ func TestLoopRunsInATerminalOfItsOwnUntilCancelled(t *testing.T) {
 	if !strings.Contains(repeating.Terminal.Text(), "── exit 0 · next in 1s") {
 		t.Fatalf("no exit status shown:\n%s", repeating.Terminal.Text())
 	}
+	eventually(t, "loop status file", func() bool {
+		st, ok := readLoopStates(map[terminal.ID]string{repeating.ID: statusPath})[repeating.ID]
+		return ok && st.hasExit && st.exitCode == 0 && !st.endedAt.IsZero()
+	})
+	failPath := filepath.Join(t.TempDir(), "loop-fail")
+	failing, err := a.terminals.CreateRunning("Jun", dir, loopProgram(time.Minute, "exit 3", failPath), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "failing loop status", func() bool {
+		st, ok := readLoopStates(map[terminal.ID]string{failing.ID: failPath})[failing.ID]
+		return ok && !st.running && st.hasExit && st.exitCode == 3
+	})
 
 	if _, err := a.toolLoop(tool.Request{Op: tool.OpLoop, Command: "echo hi", Dir: dir, Every: 30 * time.Second}, nil); err == nil {
 		t.Fatal("a loop every 30s was taken")

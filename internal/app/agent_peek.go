@@ -145,16 +145,17 @@ func (a *app) terminalOnScreen(id terminal.ID) bool {
 }
 
 // dropStalePeek closes the peek before a frame shows its terminal twice,
-// or once the layout asks for the focus, the agent quits or its terminal
-// ends.
+// or once the layout asks for the focus, the agent or loop ends, or its
+// terminal exits.
 func (a *app) dropStalePeek() {
 	id := a.peek.id
 	if id == 0 {
 		return
 	}
 	_, isAgent := a.agents[id]
+	_, isLoop := a.loops[id]
 	session := a.terminals.Get(id)
-	if a.pendingFocus != 0 || !isAgent || session == nil || session.Exited() || a.terminalOnScreen(id) {
+	if a.pendingFocus != 0 || (!isAgent && !isLoop) || session == nil || session.Exited() || a.terminalOnScreen(id) {
 		a.closePeek()
 	}
 }
