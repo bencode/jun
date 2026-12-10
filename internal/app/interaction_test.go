@@ -49,6 +49,13 @@ func TestTabContextTargetsInactiveTab(t *testing.T) {
 	r := a.state.CurrentPerspective().Columns[0]
 	original := r.Views[0]
 	session := a.sessionFor(original.ID)
+	// Give original a foreground process so Close Tab keeps its session alive
+	// (an idle empty shell is ended by Close Tab).
+	waitTerminal(t, tt, func() bool { return strings.Contains(session.Terminal.Text(), "$") })
+	session.Terminal.Send([]byte("sh -c 'printf \"FG_%s\\n\" READY; read line; printf \"ALIVE_%s\\n\" \"$line\"'\n"))
+	waitTerminal(t, tt, func() bool {
+		return strings.Contains(session.Terminal.Text(), "FG_READY") && !a.isIdleShell(session)
+	})
 	a.newTerminal(r.ID)
 	tt.Frame()
 	active := r.Active
@@ -64,8 +71,8 @@ func TestTabContextTargetsInactiveTab(t *testing.T) {
 	if r.Active != active || len(r.Views) != 1 || a.sessionFor(original.ID) != nil {
 		t.Fatal("context close targeted active tab")
 	}
-	session.Terminal.Send([]byte("echo CLOSED_TAB_ALIVE\n"))
-	waitTerminal(t, tt, func() bool { return strings.Contains(session.Terminal.Text(), "\nCLOSED_TAB_ALIVE\n") })
+	session.Terminal.Send([]byte("CLOSED_TAB_ALIVE\n"))
+	waitTerminal(t, tt, func() bool { return strings.Contains(session.Terminal.Text(), "\nALIVE_CLOSED_TAB_ALIVE\n") })
 	moving := r.Views[0]
 	movingSession := a.sessionFor(moving.ID)
 	a.newTerminal(r.ID)
