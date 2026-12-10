@@ -25,8 +25,10 @@ The **Agents** view, in Global, shows every coding agent running in Jun's termin
 
 ## Layout
 
-- The agents are listed under a heading for each status, which counts the agents under it.
-- A row shows the agent's number, then its [name](agent-tools.md#terminals-update) in bold when it has one, then its title.
+- The agents are listed under a heading for each status. It counts the agents in that status, then, when their groups bring others with them, all under it: `Working 3 · 25`.
+- A row shows the agent's number, then its [name](agent-tools.md#terminals-update) in bold when it has one, then what it works on:
+  - the [task](#tasks) it does, such as `T12 Write the parser`: when it does several, the most urgent, and of those the latest started, with how many more, as `+2`;
+  - else the agent's title, unless that is only the command that started it, such as `agy --resume …`, or Pi's `π - <directory>`.
 - An agent with a [timer](agent-tools.md#timers) shows it before its status: `⏱ 30m · 12:30`, its interval and when it fires next, or `⏱ 15:00` for one that fires once.
 - An agent with texts [held](agent-tools.md#send) while you type in its input shows how many: `✉ 2`.
 - With too many for normal rows, the list uses compact single-line rows. When even those do not fit, the idle ones are folded under their heading.
