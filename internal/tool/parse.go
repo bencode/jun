@@ -79,6 +79,29 @@ func terminalID(arg string) (uint64, error) {
 	return id, nil
 }
 
+// parseTerminalRef reads a terminal id (positive integer) or name.
+func parseTerminalRef(arg string) (id uint64, name string, err error) {
+	s := strings.TrimSpace(arg)
+	if s == "" {
+		return 0, "", errors.New("terminal id or name is required")
+	}
+	allDigits := true
+	for i := 0; i < len(s); i++ {
+		if s[i] < '0' || s[i] > '9' {
+			allDigits = false
+			break
+		}
+	}
+	if allDigits {
+		id, err := terminalID(s)
+		return id, "", err
+	}
+	if err := CheckName(s); err != nil {
+		return 0, "", err
+	}
+	return 0, s, nil
+}
+
 func parseJoin(args []string) (Request, error) {
 	if len(args) != 1 {
 		return Request{}, errors.New("join takes the terminal id of the agent to be led by")
@@ -137,9 +160,9 @@ func parseOpen(args []string) (Request, error) {
 
 func parseSend(args []string, stdin io.Reader) (Request, error) {
 	if len(args) != 2 {
-		return Request{}, errors.New("send takes a terminal id and a text, or - for standard input")
+		return Request{}, errors.New("send takes a terminal id or name and a text, or - for standard input")
 	}
-	id, err := terminalID(args[0])
+	id, name, err := parseTerminalRef(args[0])
 	if err != nil {
 		return Request{}, err
 	}
@@ -147,7 +170,11 @@ func parseSend(args []string, stdin io.Reader) (Request, error) {
 	if err != nil {
 		return Request{}, err
 	}
-	return Request{Op: OpSend, Terminal: id, Text: text}, nil
+	req := Request{Op: OpSend, Terminal: id, Text: text}
+	if name != "" {
+		req.Name = &name
+	}
+	return req, nil
 }
 
 func parseEvery(every string) (time.Duration, error) {

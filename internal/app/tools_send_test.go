@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/bencode/jun/internal/agent"
+	"github.com/bencode/jun/internal/roles"
 	"github.com/bencode/jun/internal/tool"
 )
 
@@ -16,8 +17,8 @@ func TestSendSubmitsToAnAgentOnly(t *testing.T) {
 	a.agents[target.ID] = agentInfo{Kind: agent.Claude, Status: agent.Working} // busy or not, it takes it
 	shellOf(t, target)                                                         // its shell runs
 
-	if held, err := a.toolSend(tool.Request{Op: tool.OpSend, Terminal: uint64(target.ID), Text: "printf 'got %s\\n' it"}); err != nil || held {
-		t.Fatal(held, err)
+	if id, held, err := a.toolSend(tool.Request{Op: tool.OpSend, Terminal: uint64(target.ID), Text: "printf 'got %s\\n' it"}); err != nil || held || id != target.ID {
+		t.Fatal(id, held, err)
 	}
 	eventually(t, "the text to run", func() bool { return strings.Contains(target.Terminal.Text(), "\ngot it") })
 	for req, want := range map[tool.Request]string{
@@ -25,9 +26,47 @@ func TestSendSubmitsToAnAgentOnly(t *testing.T) {
 		{Op: tool.OpSend, Terminal: uint64(shell.ID), Text: "hi"}: fmt.Sprintf("terminal %d runs no agent", shell.ID),
 		{Op: tool.OpSend, Terminal: uint64(target.ID)}:            "text must be 1 to 1048576 bytes",
 	} {
-		if _, err := a.toolSend(req); err == nil || err.Error() != want {
+		if _, _, err := a.toolSend(req); err == nil || err.Error() != want {
 			t.Errorf("%+v: %v, want %q", req, err, want)
 		}
+	}
+}
+
+func TestSendByNameResolvesRunningTerminalAndRejectsOfflineOrUnknown(t *testing.T) {
+	a, tt := testApp(t)
+	tt.Frame()
+	_, target, shell := testTerminals(t, a)
+	a.agents[target.ID] = agentInfo{Kind: agent.Claude, Status: agent.Working}
+	shellOf(t, target)
+	a.names[target.ID] = "Euler"
+	a.names[shell.ID] = "ShellBox"
+	a.roles = roles.Take(a.roles, "大禹", roles.Session{Agent: "claude", ID: "sess-offline", Dir: "/tmp"})
+
+	// Case-insensitive match delivers and handleSend polls the resolved terminal id.
+	eulerLower := "euler"
+	resp := a.handleSend(make(chan struct{}), func(fn func()) bool { fn(); return true },
+		tool.Request{Op: tool.OpSend, Name: &eulerLower, Text: "printf 'named %s\\n' ok"})
+	if resp.Error != "" || resp.Message != "" {
+		t.Fatalf("handleSend by name: %+v", resp)
+	}
+	eventually(t, "named text to run", func() bool { return strings.Contains(target.Terminal.Text(), "\nnamed ok") })
+
+	// Named non-agent terminal is still refused as running no agent.
+	shellName := "shellbox"
+	if _, _, err := a.toolSend(tool.Request{Op: tool.OpSend, Name: &shellName, Text: "hi"}); err == nil || err.Error() != fmt.Sprintf("terminal %d runs no agent", shell.ID) {
+		t.Fatalf("send to named shell: %v", err)
+	}
+
+	// Known role not running in any terminal reports the role's name distinctly.
+	offline := "大禹"
+	if _, _, err := a.toolSend(tool.Request{Op: tool.OpSend, Name: &offline, Text: "hi"}); err == nil || err.Error() != "大禹 is not running in any terminal" {
+		t.Fatalf("send to offline role: %v", err)
+	}
+
+	// Unknown name is refused.
+	unknown := "NoSuchAgent"
+	if _, _, err := a.toolSend(tool.Request{Op: tool.OpSend, Name: &unknown, Text: "hi"}); err == nil || err.Error() != `no running terminal named "NoSuchAgent"` {
+		t.Fatalf("send to unknown name: %v", err)
 	}
 }
 
@@ -47,7 +86,7 @@ func TestSendHoldsWhileTheUserHasADraft(t *testing.T) {
 	}
 	send := func(text string) {
 		t.Helper()
-		if held, err := a.toolSend(tool.Request{Op: tool.OpSend, Terminal: uint64(target.ID), Text: text}); err != nil || !held {
+		if _, held, err := a.toolSend(tool.Request{Op: tool.OpSend, Terminal: uint64(target.ID), Text: text}); err != nil || !held {
 			t.Fatalf("%q: held %v, %v", text, held, err)
 		}
 	}
