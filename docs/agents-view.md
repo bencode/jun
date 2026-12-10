@@ -103,13 +103,22 @@ The **Agents** view, in Global, shows every coding agent running in Jun's termin
 - What asks for you or warns stays until it is done. A message done or for your information stays a week from its last reply, the latest 500 at most, then goes to the archive, `archive/messages-<month>.jsonl` beside [`config.json`](configuration.md), which Jun does not read.
 - An agent deletes a message sent by mistake with [`jun tool message delete`](agent-tools.md#deleting-a-message). When it was the one chosen, the choice goes to the message below, or above for the last one.
 
+## Schedules
+
+**Schedules**, in Global, lists every running [`jun tool loop`](agent-tools.md#loop) and every active terminal [timer](agent-tools.md#timers). It starts hidden; show it from **⋯ → Schedules**, **View → Toggle Schedules**, or **Toggle Schedules** in the command palette.
+
+- **Loops** come first, failed ones (`exit` non-zero, highlighted in red) before healthy ones, then by project and terminal number. Each row shows the interval, terminal number, command, project, last run time and exit status (or **Running** while active), and when it runs next.
+- **Timers** come next, ordered by next fire time. Each row shows the interval or clock time, terminal number, role name and prompt text, project, when it last fired in this run, and when it fires next (or **When idle** while waiting for an idle agent).
+- **Click a row** to [peek](#peek) at the loop's or agent's terminal; clicked again, closes the peek. **⌘-click** shows its tab.
+- **Tab** from the title of Schedules reaches the list: **↑** and **↓** move through it, skipping section headings, and **↩** peeks the row chosen.
+
 Global shows its views together, without tabs:
 
-- **⋯ → Agents**, **Tasks** and **Messages** show or hide each view. Its room goes to the other views. Hiding the last one hides Global, and it comes back with Global.
+- **⋯ → Agents**, **Tasks**, **Messages** and **Schedules** show or hide each view. Its room goes to the other views. Hiding the last one hides Global, and it comes back with Global.
   - Messages keep coming while hidden.
 - **⋯ → Side by Side** puts the views in columns, each as high as Global, and **Stacked** puts them one above the other.
 - Drag the line between two views to resize them. Side by side, the left view keeps its dragged width as Global or the window changes; the right view takes the remaining room. When space is short, the left view temporarily narrows and returns to its saved width once there is room. Stacked views share the height by proportion.
-- **Toggle Agents**, **Toggle Tasks**, **Toggle Messages** and **Toggle Global Layout** are in the View menu and the command palette. With Global hidden, the first three show it too.
+- **Toggle Agents**, **Toggle Tasks**, **Toggle Messages**, **Toggle Schedules** and **Toggle Global Layout** are in the View menu and the command palette. With Global hidden, the first four show it too.
 - **⌃Tab** and **⌘1**–**⌘9** move between the views shown.
 
 ## Peek

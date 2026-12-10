@@ -21,6 +21,7 @@ const (
 	ViewReview     ViewKind = "review"     // a review, read in a tab
 	ViewTasks      ViewKind = "tasks"      // goals and their tasks, in Global
 	ViewAllTasks   ViewKind = "all-tasks"  // every task, searched, in a tab
+	ViewSchedules  ViewKind = "schedules"  // loops and timers, in Global, until shown hidden
 )
 
 type View struct {

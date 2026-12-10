@@ -23,10 +23,11 @@ type agentInfo struct {
 
 // agentJob is what a poll reads, gathered on the UI thread.
 type agentJob struct {
-	pids     map[terminal.ID]int
-	ttys     map[terminal.ID]string
-	sources  map[terminal.ID]*ghostty.Terminal
-	statuses map[terminal.ID]agent.Status // the agents' as the last poll read them
+	pids      map[terminal.ID]int
+	ttys      map[terminal.ID]string
+	sources   map[terminal.ID]*ghostty.Terminal
+	statuses  map[terminal.ID]agent.Status // the agents' as the last poll read them
+	loopFiles map[terminal.ID]string       // status file per live loop
 }
 
 const agentPollInterval = time.Second
@@ -55,9 +56,15 @@ func (a *app) startAgentPoller(stop <-chan struct{}) {
 
 func (a *app) agentJob() agentJob {
 	job := agentJob{pids: map[terminal.ID]int{}, ttys: map[terminal.ID]string{},
-		sources: map[terminal.ID]*ghostty.Terminal{}, statuses: map[terminal.ID]agent.Status{}}
+		sources: map[terminal.ID]*ghostty.Terminal{}, statuses: map[terminal.ID]agent.Status{},
+		loopFiles: map[terminal.ID]string{}}
 	for id, info := range a.agents {
 		job.statuses[id] = info.Status
+	}
+	for id, l := range a.loops {
+		if s := a.terminals.Get(id); s != nil && !s.Exited() && l.statusFile != "" {
+			job.loopFiles[id] = l.statusFile
+		}
 	}
 	for _, session := range a.terminals.All() {
 		select {
@@ -79,8 +86,10 @@ func (a *app) agentJob() agentJob {
 // pollAgents runs off the UI thread: ps and the terminals' reads take time.
 func (a *app) pollAgents(job agentJob) {
 	ttys, agents, err := readAgents(job)
+	loopStates := readLoopStates(job.loopFiles)
 	a.window.Update(func() {
 		a.agentPolling = false
+		a.loopStates = loopStates
 		if err != nil {
 			log.Printf("Jun: poll agents: %v", err)
 			return

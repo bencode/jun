@@ -49,6 +49,10 @@ func (a *app) peekOverlay(c *ui.Context, area ui.Rect) {
 	}
 	if a.isWaiting(session.ID) {
 		edge = a.statusColor(agent.Waiting)
+	} else if _, isAgent := a.agents[session.ID]; !isAgent {
+		if st, ok := a.loopStates[session.ID]; ok && st.hasExit && st.exitCode != 0 {
+			edge = a.theme.Danger
+		}
 	}
 	ui.Overlay(c, func() {
 		ui.Box(c.Key("agent-peek-backdrop")).Absolute().Left(area.X).Top(area.Y).Width(area.W).Height(area.H).
@@ -82,10 +86,14 @@ func (a *app) peekOverlay(c *ui.Context, area ui.Rect) {
 	})
 }
 
-// peekHeading names the agent, says where Escape goes, and offers the
-// drawer's ways on, each with its key.
+// peekHeading names the agent (or loop), says where Escape goes, and offers
+// the drawer's ways on, each with its key.
 func (a *app) peekHeading(c *ui.Context, s *terminal.Session) {
-	info := a.agents[s.ID]
+	info, isAgent := a.agents[s.ID]
+	if !isAgent {
+		a.loopPeekHeading(c, s)
+		return
+	}
 	status := a.statusName(info.Status)
 	if info.Status == agent.Waiting {
 		waiting := slices.DeleteFunc(a.agentOrder(), func(id terminal.ID) bool { return !a.isWaiting(id) })
@@ -117,6 +125,38 @@ func (a *app) peekHeading(c *ui.Context, s *terminal.Session) {
 		})
 		ui.Spacer(c)
 		a.peekButton(c, fmt.Sprintf("%s %s", next, peekKeys), a.peekNext)
+		a.peekButton(c, a.text("Open Tab ", "打开标签页 ")+submitKeys(), a.openPeekedTab)
+		closeButton := iconButton(c, closeIcon, fmt.Sprintf(a.text("Close Peek (%s)", "关闭 Peek (%s)"), closeTabKeys), 28, 14).
+			Radius(6).OnClick(a.closePeek)
+		if a.peek.escaped {
+			closeButton.Background(a.theme.Accent.Alpha(0.3))
+		}
+		ui.Box(c).Absolute().Left(0).Right(0).Bottom(0).Height(1).Background(a.theme.Border)
+	})
+}
+
+func (a *app) loopPeekHeading(c *ui.Context, s *terminal.Session) {
+	l := a.loops[s.ID]
+	st := a.loopStates[s.ID]
+	escape, escapeColor := a.text("Esc → terminal", "Esc 发给终端"), a.theme.TextMuted
+	if a.peek.escaped {
+		escape = fmt.Sprintf(a.text("Esc went to the terminal · %s closes", "Esc 已发给终端 · %s 关闭"), closeTabKeys)
+		escapeColor = a.statusColor(agent.Waiting)
+	}
+	heading := ui.Row(c).FillWidth().Height(peekHeader).Shrink(0).Padding(0, 8, 0, 14).Gap(8).AlignItems(ui.Center).
+		Background(a.theme.SurfaceHover)
+	if st.hasExit && st.exitCode != 0 {
+		heading.Background(a.theme.Danger.Alpha(0.10).Over(a.theme.SurfaceHover))
+	}
+	heading.Children(func() {
+		ui.Box(c).Width(8).Height(8).Radius(4).Shrink(0).Background(a.loopStatusColor(st))
+		a.terminalNumber(c, s)
+		ui.Text(c, l.command).Bold().Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
+		ui.Text(c, s.ProjectName+" · loop "+everyLabel(l.every)).FontSize(theme.Caption).TextColor(a.theme.TextMuted).
+			Shrink(0).SingleLine()
+		ui.Box(c).Height(22).Padding(0, 8).Radius(11).Shrink(0).Border(1, escapeColor).Center().Children(func() {
+			ui.Text(c, escape).FontSize(theme.Caption).TextColor(escapeColor)
+		})
 		a.peekButton(c, a.text("Open Tab ", "打开标签页 ")+submitKeys(), a.openPeekedTab)
 		closeButton := iconButton(c, closeIcon, fmt.Sprintf(a.text("Close Peek (%s)", "关闭 Peek (%s)"), closeTabKeys), 28, 14).
 			Radius(6).OnClick(a.closePeek)

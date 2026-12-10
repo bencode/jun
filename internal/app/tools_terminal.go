@@ -15,10 +15,11 @@ import (
 // agentTimer is when Jun next signals the agent in a terminal: every
 // interval from its anchor slot, or once for none.
 type agentTimer struct {
-	every time.Duration
-	from  time.Time
-	next  time.Time
-	text  string
+	every     time.Duration
+	from      time.Time
+	next      time.Time
+	text      string
+	lastFired time.Time // when this timer last sent its signal in this run; zero before first fire
 }
 
 // toolUpdateTerminal names the terminal, or drops its name for none, sets
@@ -248,6 +249,7 @@ func (a *app) fireTimers(now time.Time) {
 			}
 			continue
 		}
+		t.lastFired = now
 		if t.from.IsZero() {
 			t.next = now.Add(t.every)
 		} else {

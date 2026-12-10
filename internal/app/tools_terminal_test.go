@@ -182,8 +182,8 @@ func TestTimersSignalIdleAgentsOnce(t *testing.T) {
 		t.Fatal("fired before idle settled")
 	}
 	status(agent.Idle, t0.Add(idleSettle))
-	if !fired(t0.Add(idleSettle)) || !a.timers[target.ID].next.Equal(t0.Add(idleSettle+time.Minute)) {
-		t.Fatalf("not fired once idle, or next %v", a.timers[target.ID].next)
+	if !fired(t0.Add(idleSettle)) || !a.timers[target.ID].next.Equal(t0.Add(idleSettle+time.Minute)) || !a.timers[target.ID].lastFired.Equal(t0.Add(idleSettle)) {
+		t.Fatalf("not fired once idle, or next %v, lastFired %v", a.timers[target.ID].next, a.timers[target.ID].lastFired)
 	}
 	eventually(t, "the signal", func() bool { return strings.Contains(target.Terminal.Text(), "[jun-timer 1m] ping") })
 

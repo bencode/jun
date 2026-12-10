@@ -35,10 +35,11 @@ func TestRestoreAddsTasksBetweenAgentsAndMessages(t *testing.T) {
 	for _, v := range s.Global.Views {
 		kinds = append(kinds, v.Kind)
 	}
-	agents, tasks, messages := globalOf(s, ViewAgents), globalOf(s, ViewTasks), globalOf(s, ViewMessages)
-	if !slices.Equal(kinds, []ViewKind{ViewAgents, ViewTasks, ViewMessages}) || !tasks.Show || tasks.Share != globalShares[ViewTasks] ||
+	agents, tasks, messages, schedules := globalOf(s, ViewAgents), globalOf(s, ViewTasks), globalOf(s, ViewMessages), globalOf(s, ViewSchedules)
+	if !slices.Equal(kinds, []ViewKind{ViewAgents, ViewTasks, ViewMessages, ViewSchedules}) || !tasks.Show || tasks.Share != globalShares[ViewTasks] ||
+		schedules.Show || schedules.Share != globalShares[ViewSchedules] ||
 		agents.Share != 55 || agents.Width != 420 || messages.Share != 45 {
-		t.Fatalf("Global restored as %v: %+v %+v %+v", kinds, agents, tasks, messages)
+		t.Fatalf("Global restored as %v: %+v %+v %+v %+v", kinds, agents, tasks, messages, schedules)
 	}
 }
 

@@ -86,9 +86,14 @@ type app struct {
 	errorMessage    string
 	errorOpen       bool
 	agents          map[terminal.ID]agentInfo
-	loops           map[terminal.ID]loop        // by the terminal each runs in
-	loopsPath       string                      // the file loops are kept in; none: they are not
-	keptLoops       []storedLoop                // saved loops whose project was missing on restore
+	runtimeDir       string                      // per-run scratch dir for terminal PIDs and loop status files
+	loopSeq          uint64                      // monotonic sequence for loop status file names
+	loops            map[terminal.ID]loop        // by the terminal each runs in
+	loopStates       map[terminal.ID]loopState   // latest parsed loop status, read during the 1s poll
+	loopsPath        string                      // the file loops are kept in; none: they are not
+	keptLoops        []storedLoop                // saved loops whose project was missing on restore
+	schedulesList    ui.ListState
+	scheduleSelected scheduleKey                 // stable key of the row chosen in Schedules
 	leads           map[terminal.ID]terminal.ID // each terminal's lead, by the terminal led
 	names           map[terminal.ID]string      // what agents call terminals, given with terminals update
 	roles           roles.Book                  // names that last, with their sessions
@@ -131,8 +136,9 @@ type app struct {
 
 func newApp(runtimeDir string) *app {
 	a := &app{state: layout.New(), theme: theme.UI(theme.Default, nil), scroll: map[layout.ViewID]*ui.ScrollState{},
-		terminals: terminal.NewStore(runtimeDir), bindings: map[layout.ViewID]terminal.ID{}, terminalErrors: map[layout.ViewID]error{},
-		agents: map[terminal.ID]agentInfo{}, heldSends: map[terminal.ID][]string{}, stopping: map[terminal.ID]bool{}, watchers: map[chan tool.Event]bool{}, loops: map[terminal.ID]loop{}, leads: map[terminal.ID]terminal.ID{}, names: map[terminal.ID]string{}, timers: map[terminal.ID]agentTimer{}, ttys: map[terminal.ID]string{}, viewSizes: map[terminal.ID]ui.Rect{},
+		runtimeDir: runtimeDir,
+		terminals:  terminal.NewStore(runtimeDir), bindings: map[layout.ViewID]terminal.ID{}, terminalErrors: map[layout.ViewID]error{},
+		agents: map[terminal.ID]agentInfo{}, heldSends: map[terminal.ID][]string{}, stopping: map[terminal.ID]bool{}, watchers: map[chan tool.Event]bool{}, loops: map[terminal.ID]loop{}, loopStates: map[terminal.ID]loopState{}, leads: map[terminal.ID]terminal.ID{}, names: map[terminal.ID]string{}, timers: map[terminal.ID]agentTimer{}, ttys: map[terminal.ID]string{}, viewSizes: map[terminal.ID]ui.Rect{},
 		agentViews: map[layout.ViewID]*agentsViewState{}, repos: map[string]*repoState{}, trees: map[layout.ViewID]*filesViewState{},
 		fileViews: map[layout.ViewID]*fileViewState{}, previewTabs: map[layout.RegionID]layout.ViewID{},
 		sessionLists: map[string]*sessionList{}, sessionViews: map[layout.ViewID]*sessionsViewState{},

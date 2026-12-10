@@ -261,10 +261,13 @@ func TestPeekNeedsNoAgentsView(t *testing.T) {
 func TestEveryViewOfGlobalHasACommand(t *testing.T) {
 	a, tt := globalApp(t)
 	commands := a.commands()
-	for _, title := range []string{"Toggle Agents", "Toggle Tasks", "Toggle Messages", "Toggle Global Layout"} {
+	for _, title := range []string{"Toggle Agents", "Toggle Tasks", "Toggle Messages", "Toggle Schedules", "Toggle Global Layout"} {
 		if !slices.ContainsFunc(commands, func(p paletteItem) bool { return p.title == title }) {
 			t.Fatalf("no command %q", title)
 		}
+	}
+	if a.globalOf(layout.ViewSchedules).Show {
+		t.Fatal("Schedules should start hidden by default")
 	}
 	i := slices.IndexFunc(commands, func(p paletteItem) bool { return p.title == "Toggle Messages" })
 	commands[i].run()
