@@ -87,7 +87,7 @@ func TestExitedHiddenSessionCannotBeReopened(t *testing.T) {
 	r := a.state.CurrentPerspective().Columns[0]
 	view := r.Views[0]
 	session := a.sessionFor(view.ID)
-	a.closeView(r.ID, view.ID)
+	a.closeViewKeepSession(r.ID, view.ID)
 	if len(a.hiddenTerminals("Jun")) != 1 {
 		t.Fatal("manual close did not preserve the running session")
 	}

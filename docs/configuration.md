@@ -41,7 +41,7 @@ Jun reads them at startup only, so quit Jun before editing them by hand.
 
 ## What it does not save
 
-- Running processes and their output. Every saved terminal tab starts a fresh shell on the next launch; see [Terminals](terminals.md#quitting-and-restarting). Loops, in `loops.json`, and the timers of roles, in `roles.json`, come back; other timers end.
+- Running processes, their output, and terminal tabs. On restart, saved terminal tabs are dropped instead of spawning empty shells; non-terminal tabs (Files, Diff, Reviews, Settings, Sessions) and layout stay. Closing an idle empty shell tab in the UI (`⌘W` or `×`) ends that shell directly, while closing a terminal running a program keeps it in the background. Loops, in `loops.json`, and the timers of roles, in `roles.json`, come back; other timers end.
 - Closed tabs, scroll offsets, and the window's size and position.
 
 ## How Jun saves

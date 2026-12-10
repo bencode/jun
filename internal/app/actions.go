@@ -1,11 +1,14 @@
 package app
 
 import (
+	"errors"
 	"fmt"
 	"log"
 	"maps"
 	"slices"
+	"syscall"
 
+	"github.com/bencode/jun/internal/agent"
 	"github.com/bencode/jun/internal/layout"
 	"github.com/bencode/jun/internal/terminal"
 )
@@ -35,6 +38,16 @@ func (a *app) moveView(view layout.ViewID, target layout.RegionID, before layout
 }
 
 func (a *app) closeView(region layout.RegionID, view layout.ViewID) {
+	a.closeTab(region, view, true)
+}
+
+// closeViewKeepSession closes the tab without ending an underlying idle shell,
+// preserving `jun tool close terminal:<id>`'s contract.
+func (a *app) closeViewKeepSession(region layout.RegionID, view layout.ViewID) {
+	a.closeTab(region, view, false)
+}
+
+func (a *app) closeTab(region layout.RegionID, view layout.ViewID, endIdleShell bool) {
 	r := a.state.Region(region)
 	i := -1
 	if r != nil {
@@ -44,7 +57,8 @@ func (a *app) closeView(region layout.RegionID, view layout.ViewID) {
 		a.report(fmt.Errorf("view %d is not in region %d", view, region))
 		return
 	}
-	if r.Views[i].Kind == layout.ViewSettings && a.closingSettings(view) {
+	v := r.Views[i]
+	if v.Kind == layout.ViewSettings && a.closingSettings(view) {
 		a.confirm(a.text("Discard Settings Changes?", "放弃设置的修改？"),
 			a.text("The settings file keeps what was last saved.", "设置文件保留上次保存的内容。"),
 			a.text("Discard", "放弃"), func() {
@@ -53,7 +67,47 @@ func (a *app) closeView(region layout.RegionID, view layout.ViewID) {
 			})
 		return
 	}
+	var idleShell *terminal.Session
+	if endIdleShell && v.Kind == layout.ViewTerminal {
+		if s := a.sessionFor(view); s != nil && !s.Exited() {
+			if _, hasAgent := a.agents[s.ID]; !hasAgent {
+				if _, isLoop := a.loops[s.ID]; !isLoop && a.isIdleShell(s) {
+					idleShell = s
+				}
+			}
+		}
+	}
 	a.closeKnownView(region, view)
+	if idleShell != nil {
+		if pid, ok := idleShell.ShellPID(); ok {
+			if err := syscall.Kill(-pid, syscall.SIGHUP); err != nil && !errors.Is(err, syscall.ESRCH) {
+				log.Printf("Jun: end idle shell %d: %v", idleShell.ID, err)
+			}
+		}
+	}
+}
+
+// isIdleShell reports whether s is a running shell with no foreground child.
+// Fails safe (false) if its tty or foreground process cannot be determined.
+func (a *app) isIdleShell(s *terminal.Session) bool {
+	pid, ok := s.ShellPID()
+	if !ok {
+		return false
+	}
+	tty, ok := a.ttys[s.ID]
+	if !ok {
+		byPID, err := agent.TTYs([]int{pid})
+		if err != nil {
+			return false
+		}
+		tty, ok = byPID[pid]
+		if !ok {
+			return false
+		}
+		a.ttys[s.ID] = tty
+	}
+	busy, err := agent.Busy(map[string]int{tty: pid})
+	return err == nil && len(busy) == 0
 }
 
 // closeKnownView closes a view that is in the region. Focusing the region

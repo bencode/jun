@@ -9,7 +9,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/bencode/jun/internal/agent"
 	"github.com/bencode/jun/internal/config"
+	"github.com/bencode/jun/internal/layout"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -54,6 +56,7 @@ func TestTerminalSurvivesCloseReopenAndProjectSwitch(t *testing.T) {
 		t.Fatal("new terminal used the wrong project")
 	}
 	a.selectProject("Jun")
+	a.agents[session.ID] = agentInfo{Kind: agent.Claude, Status: agent.Idle} // non-empty terminal survives close
 	a.closeView(r.ID, view.ID)
 	session.Terminal.Send([]byte("printf '\\nSTILL_ALIVE\\n'\n"))
 	waitTerminal(t, tt, func() bool { return strings.Contains(session.Terminal.Text(), "\nSTILL_ALIVE\n") })
@@ -78,9 +81,12 @@ func TestTerminalSurvivesCloseReopenAndProjectSwitch(t *testing.T) {
 	}
 }
 
-func TestRestoresAllSavedTerminalViewsAsFreshSessions(t *testing.T) {
+func TestStartupDropsSavedTerminalViewsAndKeepsOtherTabs(t *testing.T) {
 	a, _ := testApp(t)
 	a.newTerminal(a.state.CurrentPerspective().Columns[1].ID)
+	if _, err := a.state.OpenFile(a.state.CurrentPerspective().Columns[0].ID, "Jun", layout.FileRef{Source: "main", Path: "README.md"}, 0); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := a.state.AddPerspective("Investigation"); err != nil {
 		t.Fatal(err)
 	}
@@ -89,7 +95,6 @@ func TestRestoresAllSavedTerminalViewsAsFreshSessions(t *testing.T) {
 	if err := a.state.AddProject("Brain", t.TempDir()); err != nil {
 		t.Fatal(err)
 	}
-	a.restoreTerminals()
 	a.state.GlobalVisible = false
 	path := filepath.Join(t.TempDir(), "config.json")
 	if err := config.Save(path, a.state); err != nil {
@@ -97,25 +102,15 @@ func TestRestoresAllSavedTerminalViewsAsFreshSessions(t *testing.T) {
 	}
 	restored := testNewApp(t)
 	restored.restoreConfig(path)
-	restored.restoreTerminals()
-	if len(restored.bindings) != len(a.bindings) {
-		t.Fatal("hidden terminal views were not restored")
-	}
-	for view, id := range restored.bindings {
-		session := restored.terminals.Get(id)
-		if session.Terminal == a.sessionFor(view).Terminal {
-			t.Fatal("restoration reused a previous terminal")
-		}
-		session.Terminal.Send([]byte(fmt.Sprintf("test . -ef %q && printf '\\nRESTORED_OK\\n'\n", session.CWD)))
-		waitTerminal(t, nil, func() bool { return strings.Contains(session.Terminal.Text(), "\nRESTORED_OK\n") })
+	if len(restored.terminalViews()) != 0 || len(restored.bindings) != 0 || len(restored.terminals.All()) != 0 {
+		t.Fatalf("saved terminals restored: views=%d bindings=%d sessions=%d", len(restored.terminalViews()), len(restored.bindings), len(restored.terminals.All()))
 	}
 	if restored.state.GlobalVisible || restored.state.ActiveProject != "Brain" {
 		t.Fatal("restore changed layout selection")
 	}
-	before := len(restored.bindings)
-	restored.restoreTerminals()
-	if len(restored.bindings) != before {
-		t.Fatal("repeated restore created duplicate bindings")
+	jun := restored.project("Jun")
+	if jun == nil || len(jun.Perspectives[0].Columns[0].Views) != 1 || jun.Perspectives[0].Columns[0].Views[0].Kind != layout.ViewFile {
+		t.Fatalf("non-terminal tab not preserved: %+v", jun)
 	}
 }
 
@@ -187,40 +182,44 @@ func TestTerminalInputCompositionClipboardAndResize(t *testing.T) {
 	}
 }
 
-func TestTerminalsStartWhereTheirShellsWereAtQuit(t *testing.T) {
-	a, _ := testApp(t)
-	column := a.state.CurrentPerspective().Columns[1].ID
-	a.newTerminal(column)
-	a.newTerminal(column)
-	a.restoreTerminals()
-	views := a.terminalViews()
-	kept, gone := t.TempDir(), t.TempDir()
-	for i, dir := range []string{kept, gone} {
-		s := a.sessionFor(views[len(views)-2+i].ID)
-		s.Terminal.Send([]byte(fmt.Sprintf("cd %q && printf '\\nCD_OK\\n'\n", dir)))
-		waitTerminal(t, nil, func() bool { return strings.Contains(s.Terminal.Text(), "\nCD_OK\n") })
+func TestClosingIdleEmptyShellEndsItWhileBusyShellSurvives(t *testing.T) {
+	a, tt := testApp(t)
+	col0 := a.state.CurrentPerspective().Columns[0]
+	col1 := a.state.CurrentPerspective().Columns[1]
+
+	// 1. Idle empty shell closed via UI closeView ends immediately.
+	idleView := col0.Views[0]
+	idleSession := a.sessionFor(idleView.ID)
+	shellOf(t, idleSession)
+	waitTerminal(t, tt, func() bool { return strings.Contains(idleSession.Terminal.Text(), "$") })
+	a.closeView(col0.ID, idleView.ID)
+	waitTerminal(t, tt, func() bool { return idleSession.Exited() })
+	a.reapExitedTerminals(0)
+	if a.terminals.Get(idleSession.ID) != nil {
+		t.Fatal("idle empty shell stayed running after closeView")
 	}
-	a.recordTerminalDirs()
-	if err := os.Remove(gone); err != nil {
-		t.Fatal(err)
+
+	// 2. Shell running a foreground command survives UI closeView for Reopen Terminal.
+	busyView := col1.Views[0]
+	busySession := a.sessionFor(busyView.ID)
+	shellOf(t, busySession)
+	busySession.Terminal.Send([]byte("sleep 60\n"))
+	waitTerminal(t, tt, func() bool { return !a.isIdleShell(busySession) })
+	a.closeView(col1.ID, busyView.ID)
+	tt.Frame()
+	if busySession.Exited() || a.terminals.Get(busySession.ID) == nil {
+		t.Fatal("busy shell was ended on closeView")
 	}
-	path := filepath.Join(t.TempDir(), "config.json")
-	if err := config.Save(path, a.state); err != nil {
-		t.Fatal(err)
-	}
-	restored := testNewApp(t)
-	restored.restoreConfig(path)
-	restored.restoreTerminals()
-	same := func(a, b string) bool {
-		x, errX := os.Stat(a)
-		y, errY := os.Stat(b)
-		return errX == nil && errY == nil && os.SameFile(x, y)
-	}
-	views = restored.terminalViews()
-	if s := restored.sessionFor(views[len(views)-2].ID); !same(s.CWD, kept) {
-		t.Fatalf("a shell restarted in %q, not where it was, %q", s.CWD, kept)
-	}
-	if s := restored.sessionFor(views[len(views)-1].ID); s.CWD != restored.state.CurrentProject().CWD {
-		t.Fatalf("a shell whose directory is gone restarted in %q, not the project's", s.CWD)
+
+	// 3. closeViewKeepSession (used by `jun tool close terminal:`) keeps even an idle shell alive.
+	a.newTerminal(col0.ID)
+	keptView := col0.Views[len(col0.Views)-1]
+	keptSession := a.sessionFor(keptView.ID)
+	shellOf(t, keptSession)
+	waitTerminal(t, tt, func() bool { return strings.Contains(keptSession.Terminal.Text(), "$") })
+	a.closeViewKeepSession(col0.ID, keptView.ID)
+	tt.Frame()
+	if keptSession.Exited() || a.terminals.Get(keptSession.ID) == nil {
+		t.Fatal("closeViewKeepSession ended an idle shell")
 	}
 }

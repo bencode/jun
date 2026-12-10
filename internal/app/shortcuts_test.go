@@ -5,6 +5,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/bencode/jun/internal/agent"
 	"github.com/bencode/jun/internal/layout"
 	"github.com/egoist/mygo/ui"
 )
@@ -25,6 +26,7 @@ func TestShortcutsTargetFocusedRegionAndRespectModals(t *testing.T) {
 		}
 		opened := r.Views[len(r.Views)-1]
 		session := a.sessionFor(opened.ID)
+		a.agents[session.ID] = agentInfo{Kind: agent.Claude, Status: agent.Idle} // non-empty terminal stays running on ⌘W
 		if !tt.Focused(contentLabel(a, opened)) {
 			t.Fatal("new terminal did not focus content")
 		}

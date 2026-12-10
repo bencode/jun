@@ -204,7 +204,7 @@ func (a *app) closeTabs(shows func(*layout.View) bool, missing error) error {
 	for _, r := range append(slices.Clone(p.Columns), p.Bottom) {
 		for _, v := range slices.Clone(r.Views) {
 			if shows(v) {
-				a.closeView(r.ID, v.ID)
+				a.closeViewKeepSession(r.ID, v.ID)
 				closed = true
 			}
 		}
