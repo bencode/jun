@@ -61,6 +61,9 @@ func parse(args []string, stdin io.Reader) (Request, error) {
 	if command == "run" {
 		return parseRun(rest)
 	}
+	if command == "stop" {
+		return parseStop(rest)
+	}
 	if command == "loop" {
 		return parseLoop(rest)
 	}
@@ -85,14 +88,7 @@ func parseTerminalRef(arg string) (id uint64, name string, err error) {
 	if s == "" {
 		return 0, "", errors.New("terminal id or name is required")
 	}
-	allDigits := true
-	for i := 0; i < len(s); i++ {
-		if s[i] < '0' || s[i] > '9' {
-			allDigits = false
-			break
-		}
-	}
-	if allDigits {
+	if !strings.ContainsFunc(s, func(r rune) bool { return r < '0' || r > '9' }) {
 		id, err := terminalID(s)
 		return id, "", err
 	}
@@ -171,6 +167,21 @@ func parseSend(args []string, stdin io.Reader) (Request, error) {
 		return Request{}, err
 	}
 	req := Request{Op: OpSend, Terminal: id, Text: text}
+	if name != "" {
+		req.Name = &name
+	}
+	return req, nil
+}
+
+func parseStop(args []string) (Request, error) {
+	if len(args) != 1 || isFlag(args[0]) {
+		return Request{}, errors.New("stop takes a terminal id or name")
+	}
+	id, name, err := parseTerminalRef(args[0])
+	if err != nil {
+		return Request{}, err
+	}
+	req := Request{Op: OpStop, Terminal: id}
 	if name != "" {
 		req.Name = &name
 	}

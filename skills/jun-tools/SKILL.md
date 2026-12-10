@@ -53,7 +53,7 @@ When a command fails, its error says what to do next: follow it.
 | `open diff:<id> [--in <perspective>]` | Opens the changes of the branch that terminal is on |
 | `open file:<path>` | Opens the file in a tab, read-only, wherever it is; opened again, reads it again |
 | `open project:<name>` / `open perspective:<name>` | Switches the user's project or perspective |
-| `close terminal:<id>` / `close diff:<id>` / `close file:<path>` / `close peek` | Closes what `open` opened; a terminal's shell keeps running |
+| `close terminal:<id>` / `close diff:<id>` / `close file:<path>` / `close peek` | Closes what `open` opened; a terminal's shell and agent keep running (use `stop` to end a terminal) |
 | `close perspective:<name>` | Deletes the perspective; with terminals in it, Jun asks the user to confirm |
 | `back` / `forward` | Steps through where the user has been |
 | `message [--title <t>] [--kind ask\|warn\|done\|info] [--link <resource>] <text>` / `… -` | Tells the user, in Messages in Global, without disturbing them, and prints the message's id; `-` reads standard input, and with a title the text may go |
@@ -67,6 +67,7 @@ When a command fails, its error says what to do next: follow it.
 | `task add --goal <id> [--owner <role>] [--project <name>] [--priority P0\|P1\|P2] [--outcome <o>] [--link <resource>] [--text <text>\|-] <title>` | Adds a task to a goal; prints its id |
 | `task update <id> [--state todo\|doing\|done\|dropped] [--priority P0\|P1\|P2] [--owner <role>] [--goal <id>] […] [--rank <n>]` / `task delete <id>` | Changes a task / takes out one still to do |
 | `run [--project <name>] [--dir <path>] [--open] <command…>` | Starts a terminal running the command, in your project or the one named; prints its id |
+| `stop <id\|name>` | Gracefully exits an idle agent (saving its session), then ends the terminal (by running name, case-insensitive, or by id) |
 | `join <id>` / `leave` | Makes the agent in that terminal your lead / drops your lead |
 | `loop <every> [--dir <path>] <command…>` | Runs the command every interval (at least `1m`) in a terminal of its own; prints the loop's id |
 | `loop` / `loop cancel <id>` | Lists the loops as JSON / ends one |
@@ -92,7 +93,7 @@ Ids are terminal ids, the same for every command. They last while Jun runs. Goal
 
 ## Common work
 
-**Find an agent.** Run `terminals` and pick by `name`, `project`, `dir`, `title` and `agent`. `self: true` is your own terminal. When the user calls an agent by name, as in "what is Euler doing?" or "hand this to Euler", `send` takes the name directly; the other commands take its `id` from `terminals`. The agents it leads are those whose `lead` is its `id`.
+**Find an agent.** Run `terminals` and pick by `name`, `project`, `dir`, `title` and `agent`. `self: true` is your own terminal. When the user calls an agent by name, as in "what is Euler doing?" or "hand this to Euler", `send` and `stop` take the name directly; the other commands take its `id` from `terminals`. The agents it leads are those whose `lead` is its `id`.
 
 **Name yourself.** A name is a role: it lasts, and the sessions that took it are its memory. When you name your own terminal, Jun records your session as the role's, from the variable your agent gives your commands (`CLAUDE_CODE_SESSION_ID`, `CODEX_THREAD_ID`, `PI_SESSION_ID` or `ANTIGRAVITY_CONVERSATION_ID`). When the user or your lead asks you to name yourself:
 
@@ -227,6 +228,17 @@ Who creates goals and tasks, and who ends them, is in `jun-workflow`.
 ```
 
 The new terminal belongs to your project, or the one named, and has no tab: follow it with `screen <id>`, or pass `--open` to show it to the user.
+
+**Stop an agent or terminal.** `stop <id|name>` pairs with `run` and ends the terminal cleanly (unlike `close terminal:<id>`, which only hides the tab while the shell and agent keep running):
+
+```sh
+"$JUN_BIN" tool stop Euler
+"$JUN_BIN" tool stop 14
+```
+
+- For an `idle` agent, Jun sends its exit command (`/exit` for Claude Code and `agy`, `/quit` for Codex and Pi) so its session is saved and its role goes offline, waits up to 8 seconds for the agent to exit, then ends the shell leaving no empty terminal.
+- It never force-kills an agent: if the agent does not exit in time, `stop` fails with status 1 and leaves the terminal open to inspect with `screen`.
+- Refused when the agent is `working` or `waiting`, has a user draft in its input or held messages waiting to be sent, or when the terminal is a loop (use `loop cancel <id>`). Ends a plain shell directly.
 
 **Lead other agents.** The agents you start with `run` have you as their `lead`; in Agents, Jun lists them under you. Follow just yours:
 

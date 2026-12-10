@@ -36,6 +36,7 @@ Jun keeps the three across its runs.
 
 - **What the user must decide** is always `--kind ask` with `--task <id>`, even while they talk with you: the asks in Messages are their list of what waits on them, and each task shows that it waits. Say it in your reply too if it helps.
 - **One message a matter.** `ask` means the user has something to do, and `warn` something to look at, so when they have done it, make it `done`. Add what happens next as replies, rather than new messages.
+- **At most 7 online agents per team.** When a team has more than 7 agents running, retire the idle, less-used roles with `stop <name>` (preserving their sessions) and bring a role back from `roles` when work needs it again.
 
 ## Across a restart
 

@@ -102,10 +102,22 @@ func TestTerminalCommandsOverTheSocket(t *testing.T) {
 	if code, _, _ := runWith(path, "y\n", "send", "达芬奇", "-"); code != 0 {
 		t.Fatalf("send by name from standard input: %d", code)
 	}
-	for _, bad := range [][]string{{"send", "0", "hi"}, {"send", " ", "hi"}, {"send", "a\nb", "hi"}} {
+	if code, out, _ := run(path, "stop", "7"); code != 0 || out != "" {
+		t.Fatalf("stop by id: %d %q", code, out)
+	}
+	if code, out, _ := run(path, "stop", " Euler "); code != 0 || out != "" {
+		t.Fatalf("stop by name: %d %q", code, out)
+	}
+	for _, bad := range [][]string{
+		{"send", "0", "hi"}, {"send", " ", "hi"}, {"send", "a\nb", "hi"},
+		{"stop"}, {"stop", "0"}, {"stop", "--help"}, {"stop", "a", "b"},
+	} {
 		if code, _, _ := run(path, bad...); code != 2 {
-			t.Fatalf("bad send %v: code %d, want 2", bad, code)
+			t.Fatalf("bad command %v: code %d, want 2", bad, code)
 		}
+	}
+	if got := MistakenCommand([]string{"stop", "Euler"}, t.TempDir()); !strings.Contains(got, `tool stop Euler`) {
+		t.Fatalf("MistakenCommand stop = %q", got)
 	}
 	if code, out, _ := run(path, "open", "file:docs/a.md"); code != 0 || out != "" {
 		t.Fatalf("open file: %d %q", code, out)
@@ -116,6 +128,7 @@ func TestTerminalCommandsOverTheSocket(t *testing.T) {
 		{Op: OpClose, Target: &Target{Kind: TargetPerspective, Name: "Review"}}, {Op: OpBack}, {Op: OpBack, Caller: 5},
 		{Op: OpSend, Terminal: 3, Text: "a\nb"}, {Op: OpSend, Terminal: 3, Text: "x"},
 		{Op: OpSend, Name: ptr("Euler"), Text: "hi"}, {Op: OpSend, Name: ptr("达芬奇"), Text: "y"},
+		{Op: OpStop, Terminal: 7}, {Op: OpStop, Name: ptr("Euler")},
 		{Op: OpOpen, Target: &Target{Kind: TargetFile, Name: filepath.Join(here, "docs", "a.md")}}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("requests %+v", got)

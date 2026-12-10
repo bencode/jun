@@ -32,6 +32,19 @@ func KindOf(command string) (Kind, bool) {
 	return kind, kind == Claude || kind == Codex || kind == Pi || kind == Agy
 }
 
+// ExitCommand returns the slash command that exits the agent cleanly from an
+// idle prompt, or "" for an unknown agent kind.
+func ExitCommand(kind Kind) string {
+	switch kind {
+	case Codex, Pi:
+		return "/quit"
+	case Claude, Agy:
+		return "/exit"
+	default:
+		return ""
+	}
+}
+
 const idleMarker = "✳"
 
 var (

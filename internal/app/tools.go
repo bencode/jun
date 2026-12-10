@@ -87,6 +87,9 @@ func (a *app) handleTool(stop <-chan struct{}, req tool.Request, callers []int) 
 	if req.Op == tool.OpSend {
 		return a.handleSend(stop, onUI, req)
 	}
+	if req.Op == tool.OpStop {
+		return a.handleStop(stop, onUI, req, callers)
+	}
 	if req.Op != tool.OpScreen {
 		return tool.Response{Error: fmt.Sprintf("unknown op %q", req.Op)}
 	}
