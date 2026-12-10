@@ -74,22 +74,3 @@ func TestDisplayTitle(t *testing.T) {
 		}
 	}
 }
-
-func TestIsCommandTitle(t *testing.T) {
-	for title, want := range map[string]bool{
-		"agy --resume 61f997d1-bc0e-46be-9b37-7bfde8edd4f2":   true,
-		"claude --resume 4f6e2a10":                            true,
-		"pi --session '/Users/me/.pi/agent/sessions/x.jsonl'": true,
-		"π - bencode":             true,
-		"⠹ π - work":              true,
-		"terminal-role-name-lead": false,
-		"nabla 合作简报与伽利略进度":        false,
-		"claude":                  false,
-		"π":                       false,
-		"":                        false,
-	} {
-		if got := IsCommandTitle(title); got != want {
-			t.Errorf("IsCommandTitle(%q) = %v, want %v", title, got, want)
-		}
-	}
-}

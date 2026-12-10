@@ -199,7 +199,7 @@ func (a *app) agentRow(c *ui.Context, s *terminal.Session, compact bool, groupLe
 		}
 	})
 	if compact {
-		row.Tooltip(s.ProjectName + " · " + agentName(info.Kind))
+		row.Tooltip(agentDetail(s, info))
 	}
 	if info.Status == agent.Waiting {
 		row.Background(a.statusColor(agent.Waiting).Alpha(0.14))
@@ -215,13 +215,13 @@ func (a *app) agentRow(c *ui.Context, s *terminal.Session, compact bool, groupLe
 
 func (a *app) compactHeading(c *ui.Context, s *terminal.Session, info agentInfo, groupLead terminal.ID) {
 	ui.Box(c).Width(8).Height(8).Radius(4).Shrink(0).Background(a.statusColor(info.Status))
-	a.terminalNumber(c, s)
+	a.mutedAgentIcon(c, info.Kind, 13)
 	a.terminalName(c, s)
 	ui.Text(c, a.rowTitle(s)).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
 	a.leadMark(c, s, groupLead)
 	a.timerMark(c, s)
 	a.heldMark(c, s)
-	ui.Text(c, a.statusName(info.Status)).FontSize(theme.Caption).Shrink(0).TextColor(a.statusColor(info.Status))
+	a.statusMark(c, info.Status)
 	ui.Box(c).Width(22).Height(16).Radius(4).Shrink(0).Background(projectColor(s.ProjectName)).Center().Children(func() {
 		ui.Text(c, projectAbbrev(s.ProjectName)).FontSize(theme.Caption).Bold().TextColor(ui.RGB(255, 255, 255))
 	})
@@ -249,11 +249,11 @@ func (a *app) agentHeading(c *ui.Context, s *terminal.Session, info agentInfo, g
 	ui.Box(c).Width(8).Height(8).Radius(4).Shrink(0).Background(a.statusColor(info.Status))
 	ui.Column(c).Grow(1).MinWidth(0).Children(func() {
 		ui.Row(c).FillWidth().Gap(4).AlignItems(ui.Center).Children(func() {
-			a.terminalNumber(c, s)
+			a.mutedAgentIcon(c, info.Kind, 13)
 			a.terminalName(c, s)
 			ui.Text(c, a.rowTitle(s)).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
 		})
-		ui.Text(c, s.ProjectName+" · "+agentName(info.Kind)).FontSize(theme.Caption).TextColor(a.theme.TextMuted).SingleLine().Ellipsis("…")
+		ui.Text(c, agentDetail(s, info)).FontSize(theme.Caption).TextColor(a.theme.TextMuted).SingleLine().Ellipsis("…")
 	})
 	if s.ID == a.peek.id {
 		ui.Text(c, a.text("Peeking", "查看中")).FontSize(theme.Caption).Shrink(0).TextColor(a.theme.Accent)
@@ -261,21 +261,39 @@ func (a *app) agentHeading(c *ui.Context, s *terminal.Session, info agentInfo, g
 	a.leadMark(c, s, groupLead)
 	a.timerMark(c, s)
 	a.heldMark(c, s)
-	ui.Text(c, a.statusName(info.Status)).FontSize(theme.Caption).Shrink(0).TextColor(a.statusColor(info.Status))
+	a.statusMark(c, info.Status)
 }
 
-// terminalName shows the name agents call the terminal by, if it has one.
-func (a *app) terminalName(c *ui.Context, s *terminal.Session) {
-	if name := a.names[s.ID]; name != "" {
-		ui.Text(c, name).Bold().SingleLine().Shrink(0)
+// statusMark names the status, except Idle: the dot tells it, and most
+// agents are idle.
+func (a *app) statusMark(c *ui.Context, status agent.Status) {
+	if status != agent.Idle {
+		ui.Text(c, a.statusName(status)).FontSize(theme.Caption).Shrink(0).TextColor(a.statusColor(status))
 	}
 }
 
-// leadMark names the terminal of the agent that leads the agent, if one
-// does other than its group's lead.
+// agentDetail is what a row leaves out to keep short: the terminal's
+// number, its project and the agent's kind.
+func agentDetail(s *terminal.Session, info agentInfo) string {
+	return fmt.Sprintf("#%d · %s · %s", s.ID, s.ProjectName, agentName(info.Kind))
+}
+
+// terminalName shows the name agents call the terminal by, else, for an
+// agent not named yet, the terminal's number.
+func (a *app) terminalName(c *ui.Context, s *terminal.Session) {
+	if name := a.names[s.ID]; name != "" {
+		ui.Text(c, name).Bold().SingleLine().Shrink(0)
+	} else {
+		a.terminalNumber(c, s)
+	}
+}
+
+// leadMark names the agent that leads the agent, if one does other than
+// its group's lead: by its name, else its terminal's number.
 func (a *app) leadMark(c *ui.Context, s *terminal.Session, groupLead terminal.ID) {
 	if lead := a.lead(s.ID); lead != 0 && lead != groupLead {
-		ui.Text(c, fmt.Sprintf("↳ #%d", lead)).FontSize(theme.Caption).Shrink(0).TextColor(a.theme.TextMuted)
+		mark := cmp.Or(a.names[lead], fmt.Sprintf("#%d", lead))
+		ui.Text(c, "↳ "+mark).FontSize(theme.Caption).Shrink(0).TextColor(a.theme.TextMuted)
 	}
 }
 
@@ -313,20 +331,18 @@ func (a *app) agentTitle(s *terminal.Session) string {
 }
 
 // rowTitle is what an agent's row says it works on: the task it does, with
-// how many more it does, else its title, unless that is only the command
-// that started it or Pi's directory.
+// how many more it does, else nothing. An agent's own title is not shown:
+// it names how its conversation began, not what it does now.
 func (a *app) rowTitle(s *terminal.Session) string {
-	if t, more, ok := a.ownerTask(a.names[s.ID]); ok {
-		title := taskNumber(t.ID) + " " + t.Title
-		if more > 0 {
-			title += fmt.Sprintf(" +%d", more)
-		}
-		return title
-	}
-	if agent.IsCommandTitle(s.Terminal.Title()) {
+	t, more, ok := a.ownerTask(a.names[s.ID])
+	if !ok {
 		return ""
 	}
-	return a.agentTitle(s)
+	title := taskNumber(t.ID) + " " + t.Title
+	if more > 0 {
+		title += fmt.Sprintf(" +%d", more)
+	}
+	return title
 }
 
 // ownerTask is the task the named role does, the most urgent and of those
@@ -353,9 +369,7 @@ func (a *app) agentLabel(s *terminal.Session) string {
 	if title := a.rowTitle(s); title != "" {
 		label = title + ", " + label
 	}
-	if name := a.names[s.ID]; name != "" {
-		label = name + ", " + label
-	}
+	label = cmp.Or(a.names[s.ID], fmt.Sprintf("#%d", s.ID)) + ", " + label
 	if lead := a.lead(s.ID); lead != 0 {
 		label += fmt.Sprintf(a.text(", led by #%d", "，协调者 #%d"), lead)
 	}

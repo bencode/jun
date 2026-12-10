@@ -256,10 +256,36 @@ func TestAgentsShowAgy(t *testing.T) {
 	a.agents[sessions[0].ID] = agentInfo{agent.Agy, agent.Working}
 	tt.Frame()
 	row(t, tt, a, sessions[0])
-	if !tt.HasText("Jun · Agy") {
-		t.Fatal("Agy subtitle not shown")
+	if !tt.HasText(fmt.Sprintf("#%d · Jun · Agy", sessions[0].ID)) {
+		t.Fatalf("Agy subtitle not shown: %v", tt.Texts())
 	}
 	if label := a.agentLabel(sessions[0]); !strings.Contains(label, "Jun Agy") {
 		t.Fatalf("label %q, want Agy", label)
+	}
+}
+
+func TestAgentRowsShowOnlyWhatMatters(t *testing.T) {
+	a, tt, sessions := agentsApp(t)
+	idle, working, waiting := sessions[0], sessions[1], sessions[2]
+	// Waiting leads Working, which leads Idle: Idle comes in Waiting's group
+	// and marks its own lead, by name.
+	a.names[working.ID] = "Euler"
+	a.leads[working.ID], a.leads[idle.ID] = waiting.ID, working.ID
+	tt.Frame()
+	texts := tt.Texts()
+	// The status is named only when it is not idle: the dot tells the rest.
+	if slices.Contains(texts, "Idle") || !slices.Contains(texts, "Working") || !slices.Contains(texts, "Waiting") {
+		t.Fatalf("status words %v", texts)
+	}
+	if !tt.HasText("↳ Euler") {
+		t.Fatalf("named lead not shown: %v", texts)
+	}
+	// With no task, a row says nothing of what the agent works on, not its
+	// terminal's title; an agent with no name goes by its number.
+	if label := a.agentLabel(idle); !strings.HasPrefix(label, fmt.Sprintf("#%d, Idle, ", idle.ID)) {
+		t.Fatalf("label %q", label)
+	}
+	if !tt.HasText(fmt.Sprintf("#%d · Jun · Claude", idle.ID)) {
+		t.Fatalf("detail not shown: %v", texts)
 	}
 }

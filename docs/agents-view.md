@@ -20,15 +20,15 @@ The **Agents** view, in Global, shows every coding agent running in Jun's termin
 - An agent [leads](agent-tools.md#join-and-leave) those it started and those that joined it. The list keeps a lead and the agents it leads together, as a group:
   - The group comes under the status of its most urgent agent: when one of its agents waits, the whole group comes with the waiting ones.
   - In the group, the lead comes first, and the agents it leads are set in below it, by number, with a line from it.
-  - Only one level is set in: an agent led by one of those comes in the same group, and shows `↳ #8`, the number of its own lead.
+  - Only one level is set in: an agent led by one of those comes in the same group, and shows its own lead: `↳ Euler`, its name, or `↳ #8`, its number when it has no name.
   - An agent whose lead runs no agent any more comes on its own, under its own status, and shows `↳ #3`.
 
 ## Layout
 
 - The agents are listed under a heading for each status. It counts the agents in that status, then, when their groups bring others with them, all under it: `Working 3 · 25`.
-- A row shows the agent's number, then its [name](agent-tools.md#terminals-update) in bold when it has one, then what it works on:
-  - the [task](#tasks) it does, such as `T12 Write the parser`: when it does several, the most urgent, and of those the latest started, with how many more, as `+2`;
-  - else the agent's title, unless that is only the command that started it, such as `agy --resume …`, or Pi's `π - <directory>`.
+- A row shows the agent's status dot, its kind's mark (Claude Code, Codex, Pi or Antigravity CLI), its [name](agent-tools.md#terminals-update) in bold, or its terminal's number while it has none, then the [task](#tasks) it does, such as `T12 Write the parser`: when it does several, the most urgent, and of those the latest started, with how many more, as `+2`. With no task, the rest of the row is blank: an agent's own title names how its conversation began, not what it does now.
+- The status is named only when it is not idle: `Working`, `Waiting`. Idle agents show the gray dot only.
+- The terminal's number, the project and the agent's kind, as `#10 · Jun · Claude`, are on a normal row's second line, and in a compact row's tooltip.
 - An agent with a [timer](agent-tools.md#timers) shows it before its status: `⏱ 30m · 12:30`, its interval and when it fires next, or `⏱ 15:00` for one that fires once.
 - An agent with texts [held](agent-tools.md#send) while you type in its input shows how many: `✉ 2`.
 - With too many for normal rows, the list uses compact single-line rows. When even those do not fit, the idle ones are folded under their heading.

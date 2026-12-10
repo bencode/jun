@@ -20,20 +20,27 @@ var (
 // claudeOrange is Claude's mark's own color.
 var claudeOrange = ui.Hex("#D97757")
 
-// agentIcon shows the agent's mark; an agent Jun does not know shows none.
+// agentMarks are the agents' marks, by kind.
+var agentMarks = map[agent.Kind]*ui.SVG{agent.Claude: claudeIcon, agent.Codex: codexIcon, agent.Pi: piIcon, agent.Agy: agyIcon}
+
+// agentIcon shows the agent's mark in its own color; an agent Jun does not
+// know shows none.
 func (a *app) agentIcon(c *ui.Context, kind string, size float32) {
-	marks := map[agent.Kind]struct {
-		icon  *ui.SVG
-		color ui.Color
-	}{
-		agent.Claude: {claudeIcon, claudeOrange},
-		agent.Codex:  {codexIcon, a.theme.Text},
-		agent.Pi:     {piIcon, a.theme.Text},
-		agent.Agy:    {agyIcon, a.theme.Text},
+	color := a.theme.Text
+	if agent.Kind(kind) == agent.Claude {
+		color = claudeOrange
 	}
-	m, ok := marks[agent.Kind(kind)]
-	if !ok {
-		return
+	a.markIcon(c, agent.Kind(kind), size, color)
+}
+
+// mutedAgentIcon shows the agent's mark muted, to tell the kind without
+// drawing the eye from the status.
+func (a *app) mutedAgentIcon(c *ui.Context, kind agent.Kind, size float32) {
+	a.markIcon(c, kind, size, a.theme.TextMuted)
+}
+
+func (a *app) markIcon(c *ui.Context, kind agent.Kind, size float32, color ui.Color) {
+	if icon, ok := agentMarks[kind]; ok {
+		ui.Icon(c, icon).Size(size, size).Shrink(0).TextColor(color)
 	}
-	ui.Icon(c, m.icon).Size(size, size).Shrink(0).TextColor(m.color)
 }
