@@ -79,6 +79,35 @@ func (a *app) toolUpdateTerminal(req tool.Request, callers []int) error {
 	return nil
 }
 
+// adoptRoleTerminal attaches the named role to s, which must already be
+// running an agent: marks it open, records s.ProjectName on its latest
+// session, restores its saved timer, and joins its running lead if any.
+func (a *app) adoptRoleTerminal(s *terminal.Session, name string) error {
+	if err := a.checkTerminalName(s, name); err != nil {
+		return err
+	}
+	adopt, err := a.adoptsRole(s, name, false)
+	if err != nil {
+		return err
+	}
+	if !adopt {
+		return fmt.Errorf("no role %q", name)
+	}
+	lead, err := a.roleLead(s.ID, name)
+	if err != nil {
+		return err
+	}
+	if err := a.applyNameAndTimer(s.ID, tool.Request{Name: &name}, roles.Session{}, false, true, false); err != nil {
+		return err
+	}
+	if lead == 0 {
+		delete(a.leads, s.ID)
+	} else {
+		a.leads[s.ID] = lead
+	}
+	return nil
+}
+
 // adoptsRole tells whether naming the terminal so, not by its agent's own
 // session, gives it a role, which needs an agent in it.
 func (a *app) adoptsRole(s *terminal.Session, name string, hasOwn bool) (bool, error) {
@@ -105,6 +134,9 @@ func (a *app) applyNameAndTimer(id terminal.ID, req tool.Request, own roles.Sess
 		book = a.renameRoles(book, id, a.names[id], newName, hasOwn)
 		if adopt {
 			book = roles.SetOpen(book, newName, true)
+			if s := a.terminals.Get(id); s != nil && s.ProjectName != "" {
+				book = roles.SetSessionProject(book, newName, s.ProjectName)
+			}
 		}
 	}
 	role, isRole := book.Named(newName)

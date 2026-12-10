@@ -37,6 +37,9 @@ func (a *app) agentsView(c *ui.Context, v *layout.View) {
 		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Start).Children(func() {
 			a.agentCounts(c, sessions)
 		})
+		if st := a.roleRestore; st != nil {
+			ui.Text(c, a.roleRestoreStatus(st)).FontSize(theme.Caption).TextColor(a.theme.TextMuted).SingleLine()
+		}
 		if len(sessions) == 0 {
 			ui.Column(c).Grow(1).FillWidth().AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 				ui.Text(c, a.text("No agents running", "没有正在运行的 agent")).Bold()

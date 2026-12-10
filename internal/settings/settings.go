@@ -32,6 +32,17 @@ type Settings struct {
 		// sessions Sessions lists; Claude Code's own when empty.
 		ConfigDirs []ConfigDir `yaml:"configDirs,omitempty"`
 	} `yaml:"claude,omitempty"`
+	Roles struct {
+		// AutoRestore resumes roles that were open when Jun last quit.
+		// Default (nil) is true.
+		AutoRestore *bool `yaml:"autoRestore,omitempty"`
+	} `yaml:"roles,omitempty"`
+}
+
+// RolesAutoRestore reports whether Jun automatically restores open roles on
+// startup; true when unset.
+func (s Settings) RolesAutoRestore() bool {
+	return s.Roles.AutoRestore == nil || *s.Roles.AutoRestore
 }
 
 // ConfigDir is a Claude Code configuration directory, written as its path
@@ -95,6 +106,8 @@ const Template = `# Jun settings. Saved changes apply at once.
 #     - path: ~/work/claude-team
 #       command: claude-team   # what starts Claude Code with this folder;
 #                              # its sessions resume with it
+# roles:
+#   autoRestore: true   # restore open roles on startup; false to skip
 `
 
 // Path is the settings file: JUN_SETTINGS_PATH, else

@@ -66,7 +66,7 @@ func (a *app) ownSession(s *terminal.Session, req tool.Request, callers []int) (
 		}
 	}
 	return roles.Session{Agent: kind, ID: own.ID, Home: cleanPath(own.Home), Path: cleanPath(own.Path),
-		Dir: cmp.Or(s.Terminal.Dir(), s.CWD), At: time.Now().Truncate(time.Second)}, true, nil
+		Project: s.ProjectName, Dir: cmp.Or(s.Terminal.Dir(), s.CWD), At: time.Now().Truncate(time.Second)}, true, nil
 }
 
 func cleanPath(path string) string {

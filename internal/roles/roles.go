@@ -32,13 +32,14 @@ type Timer struct {
 // knows it, in the agent's directory Home (empty for its default) and, for
 // Pi, its file Path.
 type Session struct {
-	Role  int       `json:"role"`
-	Agent string    `json:"agent"` // claude, codex or pi
-	ID    string    `json:"id"`
-	Home  string    `json:"home,omitempty"`
-	Path  string    `json:"path,omitempty"`
-	Dir   string    `json:"dir"`
-	At    time.Time `json:"at"` // when it took the role
+	Role    int       `json:"role"`
+	Agent   string    `json:"agent"` // claude, codex, pi or agy
+	ID      string    `json:"id"`
+	Home    string    `json:"home,omitempty"`
+	Path    string    `json:"path,omitempty"`
+	Project string    `json:"project,omitempty"`
+	Dir     string    `json:"dir"`
+	At      time.Time `json:"at"` // when it took the role
 }
 
 // Book is the roles and their sessions, each in the order it came. Every
@@ -91,10 +92,19 @@ func (b Book) Memory(role int) []Session {
 
 // Take gives the session to the role of the name, a new one if there is
 // none, out of the one it was in. A session already the role's changes
-// nothing.
+// nothing unless s supplies a new non-empty Project.
 func Take(b Book, name string, s Session) Book {
 	r, ok := b.Named(name)
 	if old, was := b.Of(s.Agent, s.ID); was && ok && old.ID == r.ID {
+		if s.Project == "" {
+			return b
+		}
+		i := slices.IndexFunc(b.Sessions, func(cur Session) bool { return cur.Agent == s.Agent && cur.ID == s.ID })
+		if i < 0 || b.Sessions[i].Project == s.Project {
+			return b
+		}
+		b.Sessions = slices.Clone(b.Sessions)
+		b.Sessions[i].Project = s.Project
 		return b
 	}
 	if !ok {
@@ -182,6 +192,31 @@ func SetLead(b Book, name, lead string) Book {
 // SetOpen marks the named role open or not.
 func SetOpen(b Book, name string, open bool) Book {
 	return update(b, name, func(r Role) Role { r.Open = open; return r })
+}
+
+// SetSessionProject records the Jun project name on the named role's latest
+// session. Empty project, unknown role, or no change returns b unchanged.
+func SetSessionProject(b Book, name, project string) Book {
+	if project == "" {
+		return b
+	}
+	r, ok := b.Named(name)
+	if !ok {
+		return b
+	}
+	last := -1
+	for i := len(b.Sessions) - 1; i >= 0; i-- {
+		if b.Sessions[i].Role == r.ID {
+			last = i
+			break
+		}
+	}
+	if last < 0 || b.Sessions[last].Project == project {
+		return b
+	}
+	b.Sessions = slices.Clone(b.Sessions)
+	b.Sessions[last].Project = project
+	return b
 }
 
 // SetTimer sets the named role's timer definition, or drops it for nil.

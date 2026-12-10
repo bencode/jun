@@ -40,11 +40,6 @@ Jun keeps the three across its runs.
 
 ## Across a restart
 
-Before Jun or the machine restarts, save the roles that run: those in `roles` with a `terminal`, and `terminals`, for each one's project. Keep the files somewhere a restart does not clear.
+When Jun quits, it records which roles were running an agent (`open: true`) and clears stale ones. On the next start, Jun automatically restores those roles one by one — leads before members, 3 seconds apart — along with their leads, saved timers, and saved loops; Agents shows progress while restoration runs. No manual snapshot script or wakeup message to each agent is needed.
 
-```sh
-"$JUN_BIN" tool roles | jq '[.[] | select(.terminal)]' > running-roles.json
-"$JUN_BIN" tool terminals > running-terminals.json
-```
-
-After the restart, bring back only those, leads before the roles reporting to them, for each to find its lead running: start each and name its terminal, as `jun-tools` says under **Bring roles back**. No message to each agent is needed. A role's timer is kept with the role and comes back when its terminal takes the role name again, and Jun restarts saved loops on its own. `roles --open` also lists roles that stopped long ago: do not bring them all back.
+If a role fails to start, Jun ends its empty shell and posts a `warn` message in Messages linked to `role:<name>` so the lead or user can inspect and resume it manually. Set `roles.autoRestore: false` in `settings.yaml` to skip automatic restore; in that case (or when bringing back an offline role), use `roles --open` and the **Bring roles back** steps in `jun-tools`.
