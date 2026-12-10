@@ -198,9 +198,10 @@ func (a *app) uiAnswers(req tool.Request, callers []int) map[tool.Op]func() tool
 // handleSend sends, then waits up to a few seconds for the agent to work,
 // as its status, polled every second, tells; a text held, it tells so at once.
 func (a *app) handleSend(stop <-chan struct{}, onUI func(func()) bool, req tool.Request) tool.Response {
+	var id terminal.ID
 	var held bool
 	var err error
-	if !onUI(func() { held, err = a.toolSend(req) }) {
+	if !onUI(func() { id, held, err = a.toolSend(req) }) {
 		return tool.Response{Error: "Jun is closing"}
 	}
 	if err != nil {
@@ -211,7 +212,7 @@ func (a *app) handleSend(stop <-chan struct{}, onUI func(func()) bool, req tool.
 	}
 	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); {
 		working := false
-		if !onUI(func() { working = a.agentWorking(terminal.ID(req.Terminal)) }) {
+		if !onUI(func() { working = a.agentWorking(id) }) {
 			return tool.Response{Error: "Jun is closing"}
 		}
 		if working {

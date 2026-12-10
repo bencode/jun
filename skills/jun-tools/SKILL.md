@@ -48,7 +48,7 @@ When a command fails, its error says what to do next: follow it.
 | `terminals update <id> --every <every> \| --at <HH:MM> [--text <text>]` / `… --no-timer` | Sets that terminal's timer, which signals its agent on a schedule, or drops it |
 | `watch` | Runs until Jun quits: agents' status as it changes, a JSON line each with `id`, `project`, `agent`, `title`, `lead`, `from`, `to` |
 | `screen <id> [--lines N]` | The last N lines of a terminal's text, scrollback included (default 40, at most 500) |
-| `send <id> <text>` / `send <id> -` | Submits the text to the agent in that terminal, as pasted then Enter; `-` reads standard input |
+| `send <id\|name> <text>` / `send <id\|name> -` | Submits the text to the agent in that terminal (by running name, case-insensitive, or by id), as pasted then Enter; `-` reads standard input |
 | `open terminal:<id> [--peek]` | Shows that terminal to the user: its tab, or the peek drawer |
 | `open diff:<id> [--in <perspective>]` | Opens the changes of the branch that terminal is on |
 | `open file:<path>` | Opens the file in a tab, read-only, wherever it is; opened again, reads it again |
@@ -92,7 +92,7 @@ Ids are terminal ids, the same for every command. They last while Jun runs. Goal
 
 ## Common work
 
-**Find an agent.** Run `terminals` and pick by `name`, `project`, `dir`, `title` and `agent`. `self: true` is your own terminal. When the user calls an agent by name, as in "what is Euler doing?" or "hand this to Euler", find the terminal with that `name`, then use its `id`: the other commands take ids only. The agents it leads are those whose `lead` is its `id`.
+**Find an agent.** Run `terminals` and pick by `name`, `project`, `dir`, `title` and `agent`. `self: true` is your own terminal. When the user calls an agent by name, as in "what is Euler doing?" or "hand this to Euler", `send` takes the name directly; the other commands take its `id` from `terminals`. The agents it leads are those whose `lead` is its `id`.
 
 **Name yourself.** A name is a role: it lasts, and the sessions that took it are its memory. When you name your own terminal, Jun records your session as the role's, from the variable your agent gives your commands (`CLAUDE_CODE_SESSION_ID`, `CODEX_THREAD_ID`, `PI_SESSION_ID` or `ANTIGRAVITY_CONVERSATION_ID`). When the user or your lead asks you to name yourself:
 
@@ -145,11 +145,11 @@ A role you start reports to you until you name it, which gives it its role's lea
 
 **See how it is going.** `screen <id> --lines 80`. The text includes the agent's frames, status bar and input box; its last reply is near the bottom.
 
-**Hand it work or a message.**
+**Hand it work or a message.** Address a named agent by its name (case-insensitive) — terminal ids change across restarts, so use an id only when the terminal has no name. If the name is not running in any terminal, `send` fails without sending.
 
 ```sh
-"$JUN_BIN" tool send 7 'Run the tests and fix what fails, then summarize the changes.'
-printf '%s\n' "$long_message" | "$JUN_BIN" tool send 7 -
+"$JUN_BIN" tool send Euler 'Run the tests and fix what fails, then summarize the changes.'
+printf '%s\n' "$long_message" | "$JUN_BIN" tool send Euler -
 ```
 
 - `send` prints nothing once the agent works, or `sent, not started yet` if it has not in 5 seconds: check its `screen`.

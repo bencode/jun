@@ -33,7 +33,7 @@ Or copy the folders in `skills/` to `~/.claude/skills/` for Claude Code (`$CLAUD
 | `jun tool open <target> [--in <perspective>] [--peek]` | Shows the target. Prints nothing. |
 | `jun tool close <target>` | Closes the target. Prints nothing, or what it leaves pending. |
 | `jun tool back` / `jun tool forward` | One step back or forward through where you have been, as ⌘[ and ⌘] go. Prints nothing. |
-| `jun tool send <id> <text>` / `jun tool send <id> -` | Submits the text to the agent in the terminal, or holds it while the user is typing there. Prints nothing, `sent, not started yet` or `held: …`. |
+| `jun tool send <id\|name> <text>` / `jun tool send <id\|name> -` | Submits the text to the agent in that terminal (by id or running terminal's name), or holds it while the user is typing there. Prints nothing, `sent, not started yet` or `held: …`. |
 | `jun tool message [--title <title>] [--kind <kind>] [--link <resource>] <text>`, or `-` for the text | Shows the text to the user, in [Messages](agents-view.md#messages). Prints the message's id. |
 | `jun tool message update <id> [--kind <kind>] [--task <id>] [<text>]`, or `-` for the text | Changes the message's kind or task, adds a reply, or any of them. Prints nothing. |
 | `jun tool message delete <id>` | Takes the message out, as one sent by mistake. Prints nothing. |
@@ -89,7 +89,7 @@ Terminals with closed tabs are listed too: their shells keep running. Terminals 
 
 `terminals update <id>` changes a terminal: its name, its timer, its lead, or any of them. Each option comes once, in any order. Any terminal may change any running one.
 
-`--name <name>` names a terminal, for you and agents to call it by, as in "hand this to Euler" or "what is Euler doing?". An agent finds the id in `terminals` by the name, then uses the id: the other commands take ids only.
+`--name <name>` names a terminal, for you and agents to call it by, as in "hand this to Euler" or "what is Euler doing?". `send` takes the name directly; the other commands take the id from `terminals`.
 
 - **Who**: an agent names itself, which makes the name a [role](#roles); another may name it too, as to bring a role back. A new name takes the place of the one before; `--name ''` drops it.
 - **A name** is one line of at most 64 bytes, not a number, and no other running terminal's, whatever its case.
@@ -199,6 +199,7 @@ Opening another terminal gives it the focus, so you are then with that terminal:
 
 ### send
 
+- The first argument is a terminal id (positive integer) or a running terminal's name (case-insensitive; names cannot be numbers, so there is no ambiguity). Use the name for a named agent, since terminal ids change across restarts, and the id only when the terminal has no name. If a known role is not running in any terminal, or no running terminal has that name, `send` fails without submitting.
 - The text goes in as a paste, then Enter, as when you paste a message and submit it: its line breaks stay in one message. Checked with Claude Code 2.1.318, Codex 0.166.0 and Pi 1.5.0.
 - With `-`, the text is standard input, for long or multi-line messages. Line breaks at its end go; at most 1 MiB.
 - Any agent takes it, whatever it is doing, the caller's own terminal too. A terminal running no agent does not: text there would run as a command.

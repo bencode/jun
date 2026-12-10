@@ -9,6 +9,7 @@ import (
 
 	"github.com/bencode/jun/internal/layout"
 	"github.com/bencode/jun/internal/repo"
+	"github.com/bencode/jun/internal/roles"
 	"github.com/bencode/jun/internal/terminal"
 	"github.com/bencode/jun/internal/tool"
 )
@@ -241,6 +242,25 @@ func (a *app) toolTerminal(id uint64) (*terminal.Session, error) {
 		return nil, fmt.Errorf("no terminal %d", id)
 	}
 	return s, nil
+}
+
+// resolveTerminal finds a running terminal by id, or by name (case-insensitive)
+// when name is non-empty. A known role not running in any terminal is reported
+// distinctly from an unknown name.
+func (a *app) resolveTerminal(id uint64, name *string) (*terminal.Session, error) {
+	if name == nil || *name == "" {
+		return a.toolTerminal(id)
+	}
+	if err := tool.CheckName(*name); err != nil {
+		return nil, err
+	}
+	if tid := a.heldTerminals()[roles.Key(*name)]; tid != 0 {
+		return a.terminals.Get(tid), nil
+	}
+	if r, ok := a.roles.Named(*name); ok {
+		return nil, fmt.Errorf("%s is not running in any terminal", r.Name)
+	}
+	return nil, fmt.Errorf("no running terminal named %q", *name)
 }
 
 var (

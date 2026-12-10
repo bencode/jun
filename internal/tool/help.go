@@ -4,7 +4,7 @@ const usage = "usage: jun tool help | terminals | watch |\n" +
 	"  terminals update <id> [--name <name>] [--every <every>] [--at <HH:MM>] [--text <text>] [--no-timer]\n" +
 	"    [--lead <id> | --no-lead] |\n" +
 	"  screen <id> [--lines N] | open <target> [--in <perspective>] [--peek] | close <target> | back | forward |\n" +
-	"  send <id> <text> | send <id> - | message [--title <title>] [--kind <kind>] [--link <resource>] [<text|->] |\n" +
+	"  send <id|name> <text> | send <id|name> - | message [--title <title>] [--kind <kind>] [--link <resource>] [<text|->] |\n" +
 	"  message | message update <id> [--kind <kind>] [--task <id>] [<text|->] | message delete <id> |\n" +
 	"  goal [--all | --state <state>…] [--match <text>] | goal <id> | goal add … <title> | goal update <id> … | goal delete <id> |\n" +
 	"  task [--all | --state <state>…] [--owner <role>] [--project <name>] [--goal <id>] [--match <text>] |\n" +
@@ -44,8 +44,8 @@ Run it as "$JUN_BIN" tool …, which works whatever PATH says.
                 place of any name before; '' drops it. A name is one line
                 of at most 64 bytes, not a number, and no other running
                 terminal's, whatever its case. Jun shows it in Agents,
-                beside the terminal's id. The other commands still take
-                the id. A name is a role: an agent naming its own
+                beside the terminal's id. send takes a name or an id;
+                the other commands take the id. A name is a role: an agent naming its own
                 terminal gives the role its session, from the agent's
                 variables, out of any role it had, and '' takes it out.
                 A role is kept while it has a session, after the terminal
@@ -144,10 +144,14 @@ Changing what Jun shows, for the user to see something:
   A change done prints nothing, or what it leaves pending.
 
 Sending:
-  jun tool send <id> <text>
-  jun tool send <id> -
+  jun tool send <id|name> <text>
+  jun tool send <id|name> -
       Submits the text to the agent in the terminal, as pasted then
-      Enter: line breaks stay in one message. With -, the text is
+      Enter: line breaks stay in one message. The first argument is a
+      terminal id or a running terminal's name, whatever its case: use
+      the name for a named agent, since terminal ids change across
+      restarts, and the id only when it has no name. Refused when no
+      running terminal has that name. With -, the text is
       standard input. Line breaks at its end go; at most 1 MiB. Any agent
       takes it, whatever it is doing, the caller's own too; a terminal
       running no agent does not. Prints nothing once the agent works,
