@@ -88,14 +88,7 @@ func parseTerminalRef(arg string) (id uint64, name string, err error) {
 	if s == "" {
 		return 0, "", errors.New("terminal id or name is required")
 	}
-	allDigits := true
-	for i := 0; i < len(s); i++ {
-		if s[i] < '0' || s[i] > '9' {
-			allDigits = false
-			break
-		}
-	}
-	if allDigits {
+	if !strings.ContainsFunc(s, func(r rune) bool { return r < '0' || r > '9' }) {
 		id, err := terminalID(s)
 		return id, "", err
 	}

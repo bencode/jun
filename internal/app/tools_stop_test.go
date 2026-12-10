@@ -102,8 +102,11 @@ func TestStopRefusesBusyWaitingDraftHeldLoopAndUnknown(t *testing.T) {
 	checkRefused(tool.Request{Op: tool.OpStop, Name: &offline}, "大禹 is not running in any terminal")
 	checkRefused(tool.Request{Op: tool.OpStop, Name: &ghost}, `no running terminal named "Ghost"`)
 
-	// Working and waiting refused.
+	// Working and waiting refused, and stopping your own agent is explicitly refused.
 	a.agents[target.ID] = agentInfo{Kind: agent.Claude, Status: agent.Working}
+	if _, _, _, err := a.startStop(tool.Request{Op: tool.OpStop, Terminal: uint64(target.ID)}, shellOf(t, target)); err == nil || err.Error() != "cannot stop your own agent; ask another terminal to stop it once idle" {
+		t.Fatalf("self-stop agent: %v", err)
+	}
 	checkRefused(tool.Request{Op: tool.OpStop, Terminal: uint64(target.ID)},
 		fmt.Sprintf("terminal %d is working; wait until it is idle", target.ID))
 

@@ -44,10 +44,11 @@ Run it as "$JUN_BIN" tool …, which works whatever PATH says.
                 place of any name before; '' drops it. A name is one line
                 of at most 64 bytes, not a number, and no other running
                 terminal's, whatever its case. Jun shows it in Agents,
-                beside the terminal's id. send and stop take a name or an id;
-                the other commands take the id. A name is a role: an agent naming its own
-                terminal gives the role its session, from the agent's
-                variables, out of any role it had, and '' takes it out.
+                beside the terminal's id. send and stop take a name or an
+                id; the other commands take the id. A name is a role: an
+                agent naming its own terminal gives the role its session,
+                from the agent's variables, out of any role it had, and
+                '' takes it out.
                 A role is kept while it has a session, after the terminal
                 ends and Jun quits; naming a terminal a role's name, when
                 no running terminal has it, takes that role on. A
@@ -279,9 +280,10 @@ project, with no tab unless asked for:
       its session is saved and its role goes offline, waits up to 8s for
       the agent to exit, then ends the shell leaving no empty terminal.
       Never force-kills an agent: if it does not exit in time, reports an
-      error and leaves the terminal open. Refused for a working or waiting
-      agent, one with text in its input or held messages, or a loop (use
-      loop cancel). Ends a plain shell directly. Prints nothing.
+      error and leaves the terminal open. Refused for your own agent, a
+      working or waiting agent, one with text in its input or held
+      messages, or a loop (use loop cancel). Ends a plain shell directly.
+      Prints nothing.
   jun tool loop <every> [--dir <path>] <command…>
       Runs the command again and again in a terminal of its own, every
       interval (90s, 5m, 1h: at least 1m) after a run ends, with

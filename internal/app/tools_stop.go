@@ -86,7 +86,6 @@ func (a *app) handleStop(stop <-chan struct{}, onUI func(func()) bool, req tool.
 			s := a.terminals.Get(id)
 			if s == nil || s.Exited() {
 				shellExited = true
-				a.reapExitedTerminals(a.focusedTerminal)
 			}
 		}) {
 			return tool.Response{Error: "Jun is closing"}
@@ -137,6 +136,9 @@ func (a *app) startStop(req tool.Request, callers []int) (id terminal.ID, isAgen
 			return 0, false, false, err
 		}
 		return s.ID, false, false, nil
+	}
+	if caller, _ := a.toolCaller(callers, req.Caller); caller == s.ID {
+		return 0, false, false, errors.New("cannot stop your own agent; ask another terminal to stop it once idle")
 	}
 	switch info.Status {
 	case agent.Working:
