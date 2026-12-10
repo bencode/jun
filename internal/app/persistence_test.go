@@ -55,7 +55,6 @@ func TestSaveRemovesExitedTerminalBeforeNextFrame(t *testing.T) {
 	a.beforeClose(event)
 	restored := testNewApp(t)
 	restored.restoreConfig(path)
-	restored.restoreTerminals()
 	if event.DefaultPrevented() || len(restored.state.CurrentPerspective().Columns[0].Views) != 0 || len(restored.bindings) != 0 {
 		t.Fatal("saving restored an exited terminal")
 	}
@@ -315,8 +314,8 @@ func TestProjectSubmissionIsSavedAndRestored(t *testing.T) {
 		!restored.state.CurrentPerspective().SideVisible {
 		t.Fatal("project/default layout did not survive restart")
 	}
-	if len(restored.state.CurrentPerspective().Columns) != 1 || len(restored.state.CurrentPerspective().Columns[0].Views) != 1 {
-		t.Fatal("default terminal layout did not survive restart")
+	if len(restored.state.CurrentPerspective().Columns) != 1 || len(restored.state.CurrentPerspective().Columns[0].Views) != 0 {
+		t.Fatal("saved terminal view was not dropped on restart")
 	}
 	before, err := os.Stat(path)
 	if err != nil {

@@ -204,7 +204,6 @@ func Run() error {
 		a.window.OnHide(a.saveInBackground)
 		a.watchPrefs()
 		a.startTools(path, stopAgents)
-		a.restoreTerminals()
 		if path != "" {
 			a.restoreLoops(path)
 		}

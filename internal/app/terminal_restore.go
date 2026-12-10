@@ -4,11 +4,9 @@ import (
 	"cmp"
 	"fmt"
 	"log"
-	"maps"
 	"os"
 	"slices"
 
-	"github.com/bencode/jun/internal/agent"
 	"github.com/bencode/jun/internal/layout"
 )
 
@@ -53,6 +51,14 @@ func (a *app) restoreTerminals() {
 	}
 }
 
+// dropSavedTerminals removes saved ViewTerminal tabs on startup so restarts
+// never spawn empty shells; non-terminal tabs and layout stay intact.
+func (a *app) dropSavedTerminals() {
+	for _, view := range a.terminalViews() {
+		_ = a.state.CloseView(view.ID)
+	}
+}
+
 // terminalViews are the terminal views of every region, hidden ones and
 // other projects' included.
 func (a *app) terminalViews() []*layout.View {
@@ -68,30 +74,6 @@ func (a *app) terminalViews() []*layout.View {
 		views = append(views, slices.DeleteFunc(slices.Clone(region.Views), func(v *layout.View) bool { return v.Kind != layout.ViewTerminal })...)
 	}
 	return views
-}
-
-// recordTerminalDirs notes on each terminal view where its shell is, for
-// the next start; a shell Jun cannot read keeps the note it had.
-func (a *app) recordTerminalDirs() {
-	shells := map[*layout.View]int{}
-	for _, v := range a.terminalViews() {
-		if s := a.sessionFor(v.ID); s != nil && !s.Exited() {
-			if pid, ok := s.ShellPID(); ok {
-				shells[v] = pid
-			}
-		}
-	}
-	dirs, err := agent.CWDs(slices.Collect(maps.Values(shells)))
-	if err != nil {
-		log.Printf("Jun: note terminals' directories: %v", err)
-		return
-	}
-	for v, pid := range shells {
-		if dir, ok := dirs[pid]; ok && dir != v.Dir {
-			v.Dir = dir
-			a.layoutChanged()
-		}
-	}
 }
 
 // existingDir is dir while it is a directory, else "".

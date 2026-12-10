@@ -30,6 +30,7 @@ func (a *app) restoreConfig(path string) {
 	state, err := config.Load(path)
 	if err == nil {
 		a.state = state
+		a.dropSavedTerminals()
 		return
 	}
 	if errors.Is(err, os.ErrNotExist) {
@@ -108,7 +109,6 @@ func (a *app) beforeClose(event *mygo.CloseEvent) {
 	if a.holdClose(event) {
 		return
 	}
-	a.recordTerminalDirs()
 	if err := a.saveLayout(); err != nil {
 		event.PreventDefault()
 		a.saveFailed(err, true)
