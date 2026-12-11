@@ -5,7 +5,8 @@ Jun's terminals run your login shell. Agents such as Claude Code, Codex and Pi r
 ## What a terminal is
 
 - **Shell**: your login shell, started in the project's directory. The directory belongs to the tab: `cd` inside the shell does not change the project.
-- **Rendering**: MyGo's Ghostty plugin, on the GPU. It supports input method composition, copy and paste, scrolling and resizing.
+- **Rendering**: MyGo's Ghostty plugin, on the GPU. It supports input method composition, copy and paste, scrolling, resizing, and OSC 8 hyperlinks.
+- **Environment**: each terminal sets `TERM=xterm-256color`, `COLORTERM=truecolor`, `TERM_PROGRAM=ghostty` and `FORCE_HYPERLINK=1` to advertise `libghostty-vt` capabilities and OSC 8 hyperlink support to CLIs and agents (without setting `GHOSTTY_RESOURCES_DIR`).
 - **Scrollback**: 10 MiB per terminal.
 - **Text size**: shared with file tabs, 13 by default. ⌘+ and ⌘− change it, ⌘0 goes back to 13, and Jun saves it as `font.size` in the [settings file](settings.md).
 - **Theme**: Jun's own, or any Ghostty theme, including those in `~/.config/ghostty/themes`. See [Settings](settings.md).

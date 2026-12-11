@@ -172,3 +172,38 @@ func TestShellReportsItsProcess(t *testing.T) {
 		t.Fatalf("reported %d (%v), shell printed: %s", pid, ok, session.Terminal.Text())
 	}
 }
+
+func TestTerminalAdvertisesHyperlinkEnvironment(t *testing.T) {
+	shell := filepath.Join(t.TempDir(), "shell")
+	if err := os.WriteFile(shell, []byte("#!/bin/sh\nexec /bin/sh -i\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("SHELL", shell)
+	t.Setenv("ENV", "")
+	t.Setenv("TERM_PROGRAM", "Apple_Terminal")
+	t.Setenv("FORCE_HYPERLINK", "")
+	t.Setenv("GHOSTTY_RESOURCES_DIR", "")
+
+	store := NewStore(t.TempDir())
+	store.SetEnv(func(id ID) []string { return []string{fmt.Sprintf("CUSTOM_ID=%d", id)} })
+	t.Cleanup(func() {
+		if err := store.CloseAll(); err != nil {
+			t.Error(err)
+		}
+	})
+	session, err := store.Create("Jun", t.TempDir(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if t.Failed() {
+			t.Logf("terminal output: %s", session.Terminal.Text())
+		}
+	})
+	session.Terminal.Send([]byte("printf '\\nTP=%s FH=%s GRD=%s CID=%s\\n' \"$TERM_PROGRAM\" \"$FORCE_HYPERLINK\" \"$GHOSTTY_RESOURCES_DIR\" \"$CUSTOM_ID\"\n"))
+	waitFor(t, func() bool { return strings.Contains(session.Terminal.Text(), "\nTP=") })
+	want := fmt.Sprintf("\nTP=ghostty FH=1 GRD= CID=%d\n", session.ID)
+	if !strings.Contains(session.Terminal.Text(), want) {
+		t.Fatalf("terminal env = %q, want %q", session.Terminal.Text(), want)
+	}
+}
