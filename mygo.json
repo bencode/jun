@@ -1,7 +1,7 @@
 {
   "name": "Jun",
   "identifier": "io.github.bencode.jun",
-  "version": "0.11.0",
+  "version": "0.11.2",
   "main": "./cmd/jun",
   "out": "build",
   "macos": {
