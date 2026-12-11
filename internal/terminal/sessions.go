@@ -118,9 +118,14 @@ func (s *Store) create(projectName, cwd string, command func(report string) []st
 	}
 	id := s.nextID + 1
 	report := filepath.Join(s.runtimeDir, strconv.FormatUint(uint64(id), 10))
-	var env []string
+	// Jun's terminal is libghostty-vt (OSC 8 hyperlinks, truecolor, Kitty
+	// keyboard and graphics). Advertise TERM_PROGRAM=ghostty and
+	// FORCE_HYPERLINK=1 so CLIs and coding agents emit OSC 8 hyperlinks
+	// without setting GHOSTTY_RESOURCES_DIR (which would trigger Ghostty's
+	// external shell integration).
+	env := []string{"TERM_PROGRAM=ghostty", "FORCE_HYPERLINK=1"}
 	if s.env != nil {
-		env = s.env(id)
+		env = append(env, s.env(id)...)
 	}
 	term, err := ghostty.New(ghostty.Options{
 		Command: command(report), Dir: cwd, Env: env, Theme: s.theme, Font: ghostty.Font{Size: s.textSize}, Padding: ghostty.Padding{X: 12, Y: 8}, Scrollback: 10 << 20,
