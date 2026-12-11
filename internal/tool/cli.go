@@ -20,11 +20,45 @@ var errHelp = errors.New("help")
 // commands are the words that may follow "tool", those parse takes.
 var commands = []string{"help", "terminals", "watch", "screen", "open", "close", "back", "forward", "send", "message", "goal", "task", "run", "stop", "join", "leave", "loop"}
 
+// openTargetPrefixes are the resource prefixes that "jun tool open" accepts.
+var openTargetPrefixes = []string{"file:", "terminal:", "diff:", "project:", "perspective:"}
+
+// OpenPathArgs tells whether args is "jun open <path...>" for local paths
+// rather than a "jun tool open" invocation: "open" is followed by one or
+// more arguments, none is a flag or carries a tool open resource prefix, and
+// "open" itself is not a file or directory in wd. When so, it returns the
+// paths after "open" and true.
+func OpenPathArgs(args []string, wd string) ([]string, bool) {
+	if len(args) < 2 || args[0] != "open" {
+		return nil, false
+	}
+	if _, err := os.Stat(filepath.Join(wd, "open")); err == nil {
+		return nil, false
+	}
+	for _, arg := range args[1:] {
+		if strings.HasPrefix(arg, "-") || hasOpenTargetPrefix(arg) {
+			return nil, false
+		}
+	}
+	return args[1:], true
+}
+
+func hasOpenTargetPrefix(arg string) bool {
+	for _, prefix := range openTargetPrefixes {
+		if strings.HasPrefix(arg, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
 // MistakenCommand tells, for the words jun was started with, how to run
 // the tool command they look like when "tool" was left out, as "jun open
 // file:x.md", or "": the app would take them as directories to open as
 // projects, and the command would exit 0 though it ran nothing. A word
-// that is a path in wd, as a directory named run, is not mistaken.
+// that is a path in wd, as a directory named run, is not mistaken, and
+// "jun open <path...>" without tool open prefixes or flags opens local
+// paths directly.
 func MistakenCommand(args []string, wd string) string {
 	if len(args) == 0 || !slices.Contains(commands, args[0]) {
 		return ""
@@ -32,12 +66,27 @@ func MistakenCommand(args []string, wd string) string {
 	if _, err := os.Stat(filepath.Join(wd, args[0])); err == nil {
 		return ""
 	}
+	if _, ok := OpenPathArgs(args, wd); ok {
+		return ""
+	}
+	if args[0] == "open" {
+		if len(args) == 1 {
+			return openUsageHint
+		}
+		if _, err := parseOpen(args[1:]); err != nil {
+			return openUsageHint
+		}
+	}
 	words := make([]string, len(args))
 	for i, w := range args {
 		words[i] = shellQuote(w)
 	}
 	return fmt.Sprintf("jun: %q is a tool command; run it as:\n  \"$JUN_BIN\" tool %s\n", args[0], strings.Join(words, " "))
 }
+
+const openUsageHint = "jun: \"open\" is a tool command; run it as:\n" +
+	"  \"$JUN_BIN\" tool open <target> [--in <perspective>] [--peek]\n" +
+	"  targets: file:<path>, terminal:<id>, diff:<id>, project:<name>, perspective:<name>\n"
 
 // shellQuote writes w for a shell to read back as one word.
 func shellQuote(w string) string {

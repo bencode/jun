@@ -70,6 +70,39 @@ func TestOpenArgs(t *testing.T) {
 	}
 }
 
+func TestOpenArgsWithOpenSubcommand(t *testing.T) {
+	a := testNewApp(t)
+	wd := t.TempDir()
+	proj := filepath.Join(wd, "jun")
+	if err := os.Mkdir(proj, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	a.openArgs([]string{"open", "jun"}, wd)
+	if len(a.state.Projects) != 1 || a.state.ActiveProject != "jun" || a.errorOpen {
+		t.Fatalf("jun open <dir>: projects=%d active=%q errorOpen=%v err=%q", len(a.state.Projects), a.state.ActiveProject, a.errorOpen, a.errorMessage)
+	}
+	file := filepath.Join(wd, "diagram.svg")
+	if err := os.WriteFile(file, []byte("<svg/>"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	a.openArgs([]string{"open", file}, wd)
+	if a.errorOpen {
+		t.Fatalf("jun open <file> reported error: %q", a.errorMessage)
+	}
+	if v := activeView(a.tabsTarget()); v == nil || v.File == nil || filepath.Base(v.File.Path) != "diagram.svg" {
+		t.Fatalf("jun open <file> did not show the file in a tab: %+v", v)
+	}
+	// A real directory named "open" in wd is still opened as a project.
+	openDir := filepath.Join(wd, "open")
+	if err := os.Mkdir(openDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	a.openArgs([]string{"open", file}, wd)
+	if a.errorOpen || a.state.ActiveProject != "open" {
+		t.Fatalf("jun open with ./open dir: active=%q errorOpen=%v err=%q", a.state.ActiveProject, a.errorOpen, a.errorMessage)
+	}
+}
+
 func TestOpenArgsFileWithoutProject(t *testing.T) {
 	a := testNewApp(t)
 	file := filepath.Join(t.TempDir(), "notes.md")

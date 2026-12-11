@@ -10,6 +10,7 @@ import (
 
 	"github.com/bencode/jun/internal/layout"
 	"github.com/bencode/jun/internal/theme"
+	"github.com/bencode/jun/internal/tool"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
@@ -256,8 +257,12 @@ func (a *app) openProjectDirectory(path string) {
 // openArgs opens what jun was started with, relative to wd: a directory
 // as a project, as "jun ." in a terminal, and a file in a tab of the
 // current project, read-only, as "jun tool open file:" does; flags, as
-// macOS may pass, are neither.
+// macOS may pass, are neither. "jun open <path...>" opens local paths
+// the same way.
 func (a *app) openArgs(args []string, wd string) {
+	if paths, ok := tool.OpenPathArgs(args, wd); ok {
+		args = paths
+	}
 	for _, arg := range args {
 		if strings.HasPrefix(arg, "-") {
 			continue
