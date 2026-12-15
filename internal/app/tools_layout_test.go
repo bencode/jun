@@ -246,10 +246,30 @@ func TestLayoutToolsOpenAndCloseFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	file := target(tool.TargetFile, 0, path)
+	work := a.state.CurrentProject().Perspectives[0]
+	callerCol, otherCol := work.Columns[0], work.Columns[1]
+	callerView := callerCol.Active
+
+	// User elsewhere: opens in caller's region without moving focus.
 	focus(t, a, tt, other)
-	if resp := layoutTool(t, a, tt, caller, tool.Request{Op: tool.OpOpen, Target: file}); resp.Error != "the user is not with you" {
+	if resp := layoutTool(t, a, tt, caller, tool.Request{Op: tool.OpOpen, Target: file}); resp.Error != "" {
 		t.Fatalf("from another terminal: %q", resp.Error)
 	}
+	if v := activeView(callerCol); v == nil || v.File == nil || v.File.Path != "report.txt" {
+		t.Fatalf("file did not open in caller's region: %+v", v)
+	}
+	if a.activeRegion != otherCol.ID || a.lastTerminal != other.ID {
+		t.Fatalf("focus moved: activeRegion=%d lastTerminal=%d", a.activeRegion, a.lastTerminal)
+	}
+	// Non-file open and close file still require the user to be with the caller.
+	if resp := layoutTool(t, a, tt, caller, tool.Request{Op: tool.OpOpen, Target: target(tool.TargetPerspective, 0, "Review")}); resp.Error != "the user is not with you" {
+		t.Fatalf("open perspective from another terminal: %q", resp.Error)
+	}
+	if resp := layoutTool(t, a, tt, caller, tool.Request{Op: tool.OpClose, Target: file}); resp.Error != "the user is not with you" {
+		t.Fatalf("close file from another terminal: %q", resp.Error)
+	}
+
+	// User with caller: existing focused open and close behavior.
 	focus(t, a, tt, caller)
 	if resp := layoutTool(t, a, tt, caller, tool.Request{Op: tool.OpOpen, Target: file}); resp.Error != "" {
 		t.Fatal(resp.Error)
@@ -268,5 +288,13 @@ func TestLayoutToolsOpenAndCloseFiles(t *testing.T) {
 	missing := target(tool.TargetFile, 0, path+".gone")
 	if resp := layoutTool(t, a, tt, caller, tool.Request{Op: tool.OpOpen, Target: missing}); !strings.Contains(resp.Error, "no file") {
 		t.Fatalf("a missing file: %q", resp.Error)
+	}
+
+	// Caller with no region returns a clear error.
+	focus(t, a, tt, other)
+	a.closeViewKeepSession(callerCol.ID, callerView)
+	tt.Frame()
+	if resp := layoutTool(t, a, tt, caller, tool.Request{Op: tool.OpOpen, Target: file}); !strings.Contains(resp.Error, "has no region") {
+		t.Fatalf("caller without region: %q", resp.Error)
 	}
 }

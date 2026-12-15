@@ -198,6 +198,8 @@ A review, for instance, takes two calls: `open diff:7 --in Review`, and once you
 
 Opening another terminal gives it the focus, so you are then with that terminal: the caller's next change is refused until you come back to it.
 
+Exception: `open file:<path>` (or a bare existing file path) does not require you to be with the caller; when you are elsewhere, it opens in the caller's region without moving focus.
+
 ### send
 
 - The first argument is a terminal id (positive integer) or a running terminal's name (case-insensitive; names cannot be numbers, so there is no ambiguity). Use the name for a named agent, since terminal ids change across restarts, and the id only when the terminal has no name. If a known role is not running in any terminal, or no running terminal has that name, `send` fails without submitting.

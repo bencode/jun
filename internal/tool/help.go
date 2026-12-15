@@ -139,10 +139,12 @@ Changing what Jun shows, for the user to see something:
   jun tool back | forward
       One step through where the user has been, as ⌘[ and ⌘] go.
 
-  Names match whatever their case. Jun changes what it shows only for the
-  terminal the user is with: the one shown in the peek drawer, or else
-  the terminal last focused; and not while a dialog waits for the user.
-  A change done prints nothing, or what it leaves pending.
+  Names match whatever their case. Except for open file:<path> (which
+  opens in the caller's region without moving focus when the user is
+  elsewhere), Jun changes what it shows only for the terminal the user is
+  with: the one shown in the peek drawer, or else the terminal last
+  focused; and not while a dialog waits for the user. A change done prints
+  nothing, or what it leaves pending.
 
 Sending:
   jun tool send <id|name> <text>
