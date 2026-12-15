@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -130,6 +131,13 @@ func parseScreen(args []string) (Request, error) {
 func parseOpen(args []string) (Request, error) {
 	target, err := parseTarget(args[0])
 	if err != nil {
+		if info, statErr := os.Stat(args[0]); statErr == nil && info.Mode().IsRegular() {
+			if path, absErr := filepath.Abs(args[0]); absErr == nil {
+				target, err = Target{Kind: TargetFile, Name: path}, nil
+			}
+		}
+	}
+	if err != nil {
 		return Request{}, err
 	}
 	req := Request{Op: OpOpen, Target: &target}
@@ -252,6 +260,9 @@ func parseClose(arg string) (Request, error) {
 	return Request{Op: OpClose, Target: &target}, nil
 }
 
+// targetKinds are the kind:value prefixes parseTarget recognizes.
+var targetKinds = []TargetKind{TargetTerminal, TargetDiff, TargetProject, TargetPerspective, TargetFile, TargetRole}
+
 // parseTarget reads kind:value, or peek.
 func parseTarget(arg string) (Target, error) {
 	if arg == string(TargetPeek) {
@@ -259,7 +270,7 @@ func parseTarget(arg string) (Target, error) {
 	}
 	kind, value, ok := strings.Cut(arg, ":")
 	target := Target{Kind: TargetKind(kind)}
-	if !ok || !slices.Contains([]TargetKind{TargetTerminal, TargetDiff, TargetProject, TargetPerspective, TargetFile, TargetRole}, target.Kind) {
+	if !ok || !slices.Contains(targetKinds, target.Kind) {
 		return Target{}, fmt.Errorf("target must be terminal:<id>, diff:<id>, file:<path>, project:<name>, perspective:<name>, role:<name> or peek: %q", arg)
 	}
 	if target.Kind == TargetFile {

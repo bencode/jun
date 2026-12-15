@@ -258,6 +258,11 @@ func (a *app) openProjectDirectory(path string) {
 // current project, read-only, as "jun tool open file:" does; flags, as
 // macOS may pass, are neither.
 func (a *app) openArgs(args []string, wd string) {
+	if len(args) > 1 && args[0] == "open" {
+		if _, err := os.Stat(filepath.Join(wd, "open")); err != nil {
+			args = args[1:]
+		}
+	}
 	for _, arg := range args {
 		if strings.HasPrefix(arg, "-") {
 			continue
