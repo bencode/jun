@@ -60,6 +60,42 @@ func (s *State) OpenFile(target RegionID, project string, ref FileRef, preview V
 	return r.Active, nil
 }
 
+// OpenFileBeside opens the file in target right after the after tab without
+// changing target's active tab or revealing a hidden region. If target
+// already shows the file, it returns that tab's ID unchanged.
+func (s *State) OpenFileBeside(target RegionID, after ViewID, project string, ref FileRef) (ViewID, error) {
+	r := s.Region(target)
+	if r == nil {
+		return 0, fmt.Errorf("region not found")
+	}
+	if s.Fixed(target) {
+		return 0, errFixed
+	}
+	if !slices.ContainsFunc(s.Projects, func(p *Project) bool { return p.Name == project }) {
+		return 0, fmt.Errorf("source project not found: %s", project)
+	}
+	if !validFilePath(ref.Path) || ref.Source == "" {
+		return 0, fmt.Errorf("invalid file %q in %q", ref.Path, ref.Source)
+	}
+	shows := func(v *View) bool {
+		return v.Kind == ViewFile && v.ProjectName == project && v.File != nil && *v.File == ref
+	}
+	if i := slices.IndexFunc(r.Views, shows); i >= 0 {
+		return r.Views[i].ID, nil
+	}
+	s.nextID++
+	v := &View{ID: ViewID(s.nextID), Kind: ViewFile, ProjectName: project, File: &ref}
+	index := len(r.Views)
+	if i := slices.IndexFunc(r.Views, func(x *View) bool { return x.ID == after }); i >= 0 {
+		index = i + 1
+	}
+	r.Views = slices.Insert(r.Views, index, v)
+	if r.Active == 0 {
+		r.Active = v.ID
+	}
+	return v.ID, nil
+}
+
 // OpenTranscript shows the session in the target region: the view there
 // showing it, else the preview view, which it replaces when that is a
 // transcript too, else a new view.

@@ -89,6 +89,7 @@ func (a *app) selectTab(r *layout.Region, view layout.ViewID) {
 		a.report(err)
 		return
 	}
+	delete(a.unreadViews, view)
 	a.layoutChanged()
 	a.focusRegion(r.ID)
 }

@@ -121,6 +121,7 @@ func (a *app) closeKnownView(region layout.RegionID, view layout.ViewID) {
 			delete(a.scroll, view)
 			delete(a.bindings, view)
 			delete(a.terminalErrors, view)
+			delete(a.unreadViews, view)
 			if a.countSettingsViews(0) == 0 {
 				a.settingsTab = nil // the next settings tab reads the file anew
 			}

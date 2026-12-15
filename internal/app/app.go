@@ -118,6 +118,7 @@ type app struct {
 	trees           map[layout.ViewID]*filesViewState // Files views' trees
 	fileViews       map[layout.ViewID]*fileViewState  // what file views read
 	previewTabs     map[layout.RegionID]layout.ViewID // each region's preview tab, which the next file opened replaces
+	unreadViews     map[layout.ViewID]bool            // tabs opened silently in the background, cleared when shown
 	focusFileSearch bool                              // ⌘P asked to focus Files' search field
 	history         history.Scanner                   // agents' sessions, read once each as they change
 	sessionLists    map[string]*sessionList           // projects' agent sessions, by project directory
@@ -142,6 +143,7 @@ func newApp(runtimeDir string) *app {
 		agents: map[terminal.ID]agentInfo{}, heldSends: map[terminal.ID][]string{}, stopping: map[terminal.ID]bool{}, watchers: map[chan tool.Event]bool{}, loops: map[terminal.ID]loop{}, loopStates: map[terminal.ID]loopState{}, leads: map[terminal.ID]terminal.ID{}, names: map[terminal.ID]string{}, timers: map[terminal.ID]agentTimer{}, ttys: map[terminal.ID]string{}, viewSizes: map[terminal.ID]ui.Rect{},
 		agentViews: map[layout.ViewID]*agentsViewState{}, repos: map[string]*repoState{}, trees: map[layout.ViewID]*filesViewState{},
 		fileViews: map[layout.ViewID]*fileViewState{}, previewTabs: map[layout.RegionID]layout.ViewID{},
+		unreadViews: map[layout.ViewID]bool{},
 		sessionLists: map[string]*sessionList{}, sessionViews: map[layout.ViewID]*sessionsViewState{},
 		skillLists: map[string]*skillList{}, skillViews: map[layout.ViewID]*skillsViewState{},
 		transcripts: map[layout.ViewID]*transcriptState{},

@@ -30,6 +30,9 @@ func (a *app) toolLayout(req tool.Request, callers []int) tool.Response {
 }
 
 func (a *app) toolChange(req tool.Request, caller terminal.ID) (string, error) {
+	if req.Op == tool.OpOpen && req.Target != nil && req.Target.Kind == tool.TargetFile {
+		return a.toolOpenFile(req.Target.Name, caller)
+	}
 	if err := a.toolGuard(caller, req.Target); err != nil {
 		return "", err
 	}
@@ -73,15 +76,88 @@ func (a *app) dialogOpen() bool {
 		a.persistence != nil && a.persistence.errorOpen
 }
 
-func (a *app) toolOpen(req tool.Request, caller terminal.ID) error {
-	t := *req.Target
-	if t.Kind == tool.TargetFile {
+// toolOpenFile opens a file for the caller terminal. When the user is with
+// the caller (in its on-screen terminal or peek drawer) and no dialog waits,
+// it opens and focuses the file as before; otherwise it opens the file
+// silently beside the caller's tab and marks it unread.
+func (a *app) toolOpenFile(path string, caller terminal.ID) (string, error) {
+	if err := a.checkFile(path); err != nil {
+		return "", err
+	}
+	focused := (caller == a.peek.id || (caller == a.lastTerminal && a.terminalOnScreen(caller))) && !a.dialogOpen()
+	if focused {
 		project, err := a.newTerminalProject(caller)
 		if err != nil {
-			return err
+			return "", err
 		}
-		return a.showFile(project, t.Name)
+		if err := a.showFile(project, path); err != nil {
+			return "", err
+		}
+		if target := a.tabsTarget(); target != nil {
+			delete(a.unreadViews, target.Active)
+		}
+		return "", nil
 	}
+	project, region, after, err := a.callerRegion(caller)
+	if err != nil {
+		return "", err
+	}
+	n := a.fileAt(project, path)
+	id, err := a.state.OpenFileBeside(region.ID, after, project, layout.FileRef{Source: n.source, Path: n.path})
+	if err != nil {
+		return "", err
+	}
+	if a.previewTabs[region.ID] == id {
+		delete(a.previewTabs, region.ID)
+	}
+	if a.fileViews[id] != nil {
+		a.fileViews[id].read = false
+	}
+	a.unreadViews[id] = true
+	a.layoutChanged()
+	if a.dialogOpen() {
+		return fmt.Sprintf("opened beside terminal %d; a dialog is open and it is marked unread", caller), nil
+	}
+	return fmt.Sprintf("opened beside terminal %d; the user is elsewhere and will see it as unread", caller), nil
+}
+
+// callerRegion locates caller's terminal tab in an open (non-shelved)
+// project's layout. Hidden bottom regions are accepted: the tab waits
+// there unread until the user expands the bottom region.
+func (a *app) callerRegion(caller terminal.ID) (string, *layout.Region, layout.ViewID, error) {
+	s := a.terminals.Get(caller)
+	if s == nil {
+		return "", nil, 0, fmt.Errorf("no terminal %d", caller)
+	}
+	for vid, tid := range a.bindings {
+		if tid != caller {
+			continue
+		}
+		for _, p := range a.state.Projects {
+			for _, persp := range p.Perspectives {
+				for _, r := range append(slices.Clone(persp.Columns), persp.Bottom) {
+					if slices.ContainsFunc(r.Views, func(v *layout.View) bool { return v.ID == vid }) {
+						if p.Shelved {
+							return "", nil, 0, fmt.Errorf("project %s is not open", p.Name)
+						}
+						project := p.Name
+						if a.project(s.ProjectName) != nil {
+							project = s.ProjectName
+						}
+						return project, r, vid, nil
+					}
+				}
+			}
+		}
+	}
+	if p := a.project(s.ProjectName); p == nil || p.Shelved {
+		return "", nil, 0, fmt.Errorf("project %s is not open", s.ProjectName)
+	}
+	return "", nil, 0, fmt.Errorf("terminal %d has no open tab", caller)
+}
+
+func (a *app) toolOpen(req tool.Request, caller terminal.ID) error {
+	t := *req.Target
 	if t.Kind == tool.TargetProject {
 		i := slices.IndexFunc(a.state.Projects, func(p *layout.Project) bool { return strings.EqualFold(p.Name, t.Name) })
 		if i < 0 {

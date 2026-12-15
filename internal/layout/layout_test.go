@@ -440,3 +440,49 @@ func TestRemovePerspective(t *testing.T) {
 		t.Fatal("removed the project's last perspective")
 	}
 }
+
+func TestOpenFileBeside(t *testing.T) {
+	s := New()
+	jun := project(t, s, "Jun")
+	work := jun.Perspectives[0]
+	col := work.Columns[0]
+	first := col.Views[0].ID
+	second, err := s.OpenView(col.ID, ViewTerminal, "Jun")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SelectView(col.ID, first); err != nil {
+		t.Fatal(err)
+	}
+	ref := FileRef{Source: "main", Path: "docs/plan.md"}
+	fileID, err := s.OpenFileBeside(col.ID, first, "Jun", ref)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(col.Views) != 3 || col.Views[0].ID != first || col.Views[1].ID != fileID || col.Views[2].ID != second {
+		t.Fatalf("expected file right after first tab, got %+v", col.Views)
+	}
+	if col.Active != first {
+		t.Fatalf("OpenFileBeside changed active tab to %d, want %d", col.Active, first)
+	}
+	again, err := s.OpenFileBeside(col.ID, first, "Jun", ref)
+	if err != nil || again != fileID || len(col.Views) != 3 || col.Active != first {
+		t.Fatalf("reopening same file beside: id=%d (want %d), views=%d, active=%d, err=%v", again, fileID, len(col.Views), col.Active, err)
+	}
+	// Hidden bottom region stays hidden when opening a file beside a tab in it.
+	bottomTerm, err := s.OpenView(work.Bottom.ID, ViewTerminal, "Jun")
+	if err != nil {
+		t.Fatal(err)
+	}
+	work.BottomVisible = false
+	bottomFile, err := s.OpenFileBeside(work.Bottom.ID, bottomTerm, "Jun", ref)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if work.BottomVisible || work.Bottom.Active != bottomTerm || len(work.Bottom.Views) != 2 || work.Bottom.Views[1].ID != bottomFile {
+		t.Fatalf("hidden bottom: visible=%v active=%d views=%+v", work.BottomVisible, work.Bottom.Active, work.Bottom.Views)
+	}
+	if err := s.Validate(); err != nil {
+		t.Fatal(err)
+	}
+}

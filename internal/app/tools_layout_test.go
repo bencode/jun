@@ -240,22 +240,64 @@ func TestLayoutToolsOpenAndCloseTheDiffOfATerminalsBranch(t *testing.T) {
 func TestLayoutToolsOpenAndCloseFiles(t *testing.T) {
 	a, tt := testApp(t)
 	tt.Frame()
-	caller, other, _ := testTerminals(t, a)
-	path := filepath.Join(t.TempDir(), "report.txt")
+	caller, other, review := testTerminals(t, a)
+	dir := t.TempDir()
+	path := filepath.Join(dir, "report.txt")
 	if err := os.WriteFile(path, []byte("hello\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	file := target(tool.TargetFile, 0, path)
+
+	// 1. User is in another column of the same perspective: open beside caller, unread, no focus steal.
 	focus(t, a, tt, other)
-	if resp := layoutTool(t, a, tt, caller, tool.Request{Op: tool.OpOpen, Target: file}); resp.Error != "the user is not with you" {
-		t.Fatalf("from another terminal: %q", resp.Error)
+	work := a.state.CurrentProject().Perspectives[0]
+	callerCol, otherCol := work.Columns[0], work.Columns[1]
+	callerView := callerCol.Active
+	resp := layoutTool(t, a, tt, caller, tool.Request{Op: tool.OpOpen, Target: file})
+	if resp.Error != "" || !strings.Contains(resp.Message, fmt.Sprintf("opened beside terminal %d", caller.ID)) || !strings.Contains(resp.Message, "unread") {
+		t.Fatalf("from another terminal: %+v", resp)
 	}
+	if len(callerCol.Views) != 2 || callerCol.Views[0].ID != callerView || callerCol.Views[1].File == nil || callerCol.Views[1].File.Path != "report.txt" {
+		t.Fatalf("file not opened right after caller tab: %+v", callerCol.Views)
+	}
+	fileViewID := callerCol.Views[1].ID
+	if callerCol.Active != callerView || a.activeRegion != otherCol.ID || a.lastTerminal != other.ID {
+		t.Fatalf("background open stole focus: callerActive=%d activeRegion=%d lastTerminal=%d", callerCol.Active, a.activeRegion, a.lastTerminal)
+	}
+	if !a.unreadViews[fileViewID] {
+		t.Fatal("background-opened file tab was not marked unread")
+	}
+	// Reopening silently reuses the tab and marks it to reread.
+	a.fileViews[fileViewID] = &fileViewState{read: true}
+	if resp := layoutTool(t, a, tt, caller, tool.Request{Op: tool.OpOpen, Target: file}); resp.Error != "" || len(callerCol.Views) != 2 {
+		t.Fatalf("reopen silently: %+v views=%d", resp, len(callerCol.Views))
+	}
+	if a.fileViews[fileViewID].read || !a.unreadViews[fileViewID] {
+		t.Fatalf("reopen silently did not reset read/unread: read=%v unread=%v", a.fileViews[fileViewID].read, a.unreadViews[fileViewID])
+	}
+	// Selecting the tab clears the unread mark.
+	a.selectTab(callerCol, fileViewID)
+	tt.Frame()
+	if a.unreadViews[fileViewID] {
+		t.Fatal("selecting the tab did not clear unread")
+	}
+
+	// Non-file open and close file still require the user to be with the caller.
+	focus(t, a, tt, other)
+	if resp := layoutTool(t, a, tt, caller, tool.Request{Op: tool.OpClose, Target: file}); resp.Error != "the user is not with you" {
+		t.Fatalf("close file from another terminal: %q", resp.Error)
+	}
+	if resp := layoutTool(t, a, tt, caller, tool.Request{Op: tool.OpOpen, Target: target(tool.TargetPerspective, 0, "Review")}); resp.Error != "the user is not with you" {
+		t.Fatalf("open perspective from another terminal: %q", resp.Error)
+	}
+
+	// 2. User is with caller and no dialog: focused open with empty message.
 	focus(t, a, tt, caller)
-	if resp := layoutTool(t, a, tt, caller, tool.Request{Op: tool.OpOpen, Target: file}); resp.Error != "" {
-		t.Fatal(resp.Error)
+	if resp := layoutTool(t, a, tt, caller, tool.Request{Op: tool.OpOpen, Target: file}); resp.Error != "" || resp.Message != "" {
+		t.Fatalf("focused open: %+v", resp)
 	}
-	if v := activeView(a.tabsTarget()); v.File == nil || v.File.Path != "report.txt" {
-		t.Fatalf("the file did not open: %+v", v)
+	if v := activeView(a.tabsTarget()); v.File == nil || v.File.Path != "report.txt" || a.unreadViews[v.ID] {
+		t.Fatalf("focused open did not show/clear unread: %+v unread=%v", v, a.unreadViews[v.ID])
 	}
 	focus(t, a, tt, caller)
 	if resp := layoutTool(t, a, tt, caller, tool.Request{Op: tool.OpClose, Target: file}); resp.Error != "" {
@@ -265,8 +307,80 @@ func TestLayoutToolsOpenAndCloseFiles(t *testing.T) {
 	if resp := layoutTool(t, a, tt, caller, tool.Request{Op: tool.OpClose, Target: file}); !strings.Contains(resp.Error, "no tab of") {
 		t.Fatalf("closed twice: %q", resp.Error)
 	}
+
+	// 3. Modal dialog open while user is in caller: silent open without closing dialog or stealing focus.
+	focus(t, a, tt, caller)
+	a.palette.open = true
+	resp = layoutTool(t, a, tt, caller, tool.Request{Op: tool.OpOpen, Target: file})
+	if resp.Error != "" || !strings.Contains(resp.Message, "unread") || !a.palette.open || callerCol.Active != callerView {
+		t.Fatalf("dialog open: resp=%+v palette=%v active=%d", resp, a.palette.open, callerCol.Active)
+	}
+	a.palette.open = false
+
+	// 4. User in another perspective: does not switch perspective, opens beside caller in Work.
+	reviewPersp := a.state.CurrentProject().Perspectives[1]
+	a.selectPerspective(reviewPersp.ID)
+	tt.Frame()
+	secondPath := filepath.Join(dir, "second.md")
+	if err := os.WriteFile(secondPath, []byte("# two\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// Note: a.lastTerminal is still caller, but caller is off-screen in Work.
+	resp = layoutTool(t, a, tt, caller, tool.Request{Op: tool.OpOpen, Target: target(tool.TargetFile, 0, secondPath)})
+	if resp.Error != "" || !strings.Contains(resp.Message, "unread") {
+		t.Fatalf("other perspective open: %+v", resp)
+	}
+	if a.state.CurrentPerspective().ID != reviewPersp.ID {
+		t.Fatalf("switched perspective to %q", a.state.CurrentPerspective().Name)
+	}
+	if callerCol.Views[1].File == nil || callerCol.Views[1].File.Path != "second.md" || !a.unreadViews[callerCol.Views[1].ID] {
+		t.Fatalf("file not opened unread beside caller in Work: %+v", callerCol.Views)
+	}
+
+	// 5. User in another project: does not switch project.
+	otherProjDir := t.TempDir()
+	if err := a.state.AddProject("Other", otherProjDir); err != nil {
+		t.Fatal(err)
+	}
+	a.selectProject("Other")
+	tt.Frame()
+	thirdPath := filepath.Join(dir, "third.md")
+	if err := os.WriteFile(thirdPath, []byte("# three\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	resp = layoutTool(t, a, tt, caller, tool.Request{Op: tool.OpOpen, Target: target(tool.TargetFile, 0, thirdPath)})
+	if resp.Error != "" || a.state.ActiveProject != "Other" {
+		t.Fatalf("other project open: resp=%+v activeProject=%q", resp, a.state.ActiveProject)
+	}
+
+	// 6. Hidden bottom region: still opens beside caller there without revealing bottom.
+	reviewPersp.BottomVisible = false
+	resp = layoutTool(t, a, tt, review, tool.Request{Op: tool.OpOpen, Target: file})
+	if resp.Error != "" || reviewPersp.BottomVisible || len(reviewPersp.Bottom.Views) != 2 || !a.unreadViews[reviewPersp.Bottom.Views[1].ID] {
+		t.Fatalf("hidden bottom open: resp=%+v visible=%v views=%+v", resp, reviewPersp.BottomVisible, reviewPersp.Bottom.Views)
+	}
+
+	// 7. Caller has no open tab: refused explicitly.
+	a.closeViewKeepSession(callerCol.ID, callerView)
+	tt.Frame()
+	if resp := layoutTool(t, a, tt, caller, tool.Request{Op: tool.OpOpen, Target: file}); !strings.Contains(resp.Error, "has no open tab") {
+		t.Fatalf("caller without tab: %+v", resp)
+	}
+
+	// 8. Caller's project is shelved: refused explicitly.
+	junProj := a.project("Jun")
+	junProj.Shelved = true
+	if resp := layoutTool(t, a, tt, review, tool.Request{Op: tool.OpOpen, Target: file}); !strings.Contains(resp.Error, "is not open") {
+		t.Fatalf("shelved project: %+v", resp)
+	}
+	junProj.Shelved = false
+
+	// 9. Missing file / directory still refused.
 	missing := target(tool.TargetFile, 0, path+".gone")
-	if resp := layoutTool(t, a, tt, caller, tool.Request{Op: tool.OpOpen, Target: missing}); !strings.Contains(resp.Error, "no file") {
+	if resp := layoutTool(t, a, tt, review, tool.Request{Op: tool.OpOpen, Target: missing}); !strings.Contains(resp.Error, "no file") {
 		t.Fatalf("a missing file: %q", resp.Error)
+	}
+	if resp := layoutTool(t, a, tt, review, tool.Request{Op: tool.OpOpen, Target: target(tool.TargetFile, 0, dir)}); !strings.Contains(resp.Error, "directory") {
+		t.Fatalf("a directory: %q", resp.Error)
 	}
 }

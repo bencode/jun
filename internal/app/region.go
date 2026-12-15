@@ -23,6 +23,7 @@ func (a *app) region(c *ui.Context, r *layout.Region) {
 		if !current() {
 			return
 		}
+		delete(a.unreadViews, r.Active)
 		// The tabs paint over the line under them, so the active tab opens onto its content.
 		ui.Box(c).Height(40).FillWidth().Shrink(0).Background(a.theme.Surface).Children(func() {
 			ui.Box(c).Absolute().Left(0).Right(0).Bottom(0).Height(1).Background(a.theme.Border)
@@ -78,6 +79,7 @@ func (a *app) tabs(c *ui.Context, r *layout.Region, views []*layout.View, fixed 
 				if err := a.state.SelectView(r.ID, views[selected].ID); err != nil {
 					a.report(err)
 				} else {
+					delete(a.unreadViews, views[selected].ID)
 					a.layoutChanged()
 				}
 			}
@@ -104,12 +106,16 @@ func (a *app) tabs(c *ui.Context, r *layout.Region, views []*layout.View, fixed 
 					tab.Focus()
 					a.pendingFocus = 0
 				}
+				unread := a.unreadViews[v.ID]
 				tab.Children(func() {
 					if session := a.sessionFor(v.ID); session != nil {
 						a.terminalNumber(c, session)
 					}
+					if unread {
+						ui.Box(c).Width(6).Height(6).Radius(3).Shrink(0).Background(a.theme.Accent).Label(a.text("Unread", "未读"))
+					}
 					title := ui.Text(c, a.title(v)).MinWidth(0).MaxWidth(160).SingleLine().Ellipsis("…")
-					if v.ID != r.Active {
+					if v.ID != r.Active && !unread {
 						title.TextColor(a.theme.TextMuted)
 					}
 					if a.previewTabs[r.ID] == v.ID {
