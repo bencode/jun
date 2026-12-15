@@ -300,4 +300,4 @@ fi'
 - **Drafts.** While the user has text in the agent's input box, Jun holds what you send, prints `held: …`, and submits it once the input is empty. Do not send it again.
 - **Questions are the user's.** A `waiting` agent asks the user; do not answer its permissions or choices with `send`. Tell the user with `message --kind ask --link terminal:<id>`: a click peeks it.
 - **A file shown outside the project does not follow its changes.** After writing to it, `open file:` again.
-- **Changing what the user sees.** `open`, `close`, `back`, `forward` and `run --open` work only for the terminal the user is with (shown in the peek drawer, or last focused), and not while a Jun dialog is open. Otherwise they are refused: tell the user what you would show.
+- **Changing what the user sees.** `open` (except `file:<path>`, which opens in your region without moving focus when the user is elsewhere), `close`, `back`, `forward` and `run --open` work only for the terminal the user is with (shown in the peek drawer, or last focused), and not while a Jun dialog is open. Otherwise they are refused: tell the user what you would show.

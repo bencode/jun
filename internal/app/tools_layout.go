@@ -30,6 +30,9 @@ func (a *app) toolLayout(req tool.Request, callers []int) tool.Response {
 }
 
 func (a *app) toolChange(req tool.Request, caller terminal.ID) (string, error) {
+	if req.Op == tool.OpOpen && req.Target != nil && req.Target.Kind == tool.TargetFile {
+		return "", a.toolOpenFile(req.Target.Name, caller)
+	}
 	if err := a.toolGuard(caller, req.Target); err != nil {
 		return "", err
 	}
@@ -73,15 +76,41 @@ func (a *app) dialogOpen() bool {
 		a.persistence != nil && a.persistence.errorOpen
 }
 
+func (a *app) toolOpenFile(path string, caller terminal.ID) error {
+	project, err := a.newTerminalProject(caller)
+	if err != nil {
+		return err
+	}
+	if caller == a.peek.id || (caller == a.lastTerminal && a.terminalOnScreen(caller)) {
+		return a.showFile(project, path)
+	}
+	if err := a.checkFile(path); err != nil {
+		return err
+	}
+	var target *layout.Region
+	for vid, tid := range a.bindings {
+		if tid == caller {
+			target = a.state.ViewRegion(vid)
+			break
+		}
+	}
+	if target == nil {
+		return fmt.Errorf("terminal %d has no region", caller)
+	}
+	n := a.fileAt(project, path)
+	id, err := a.state.OpenFile(target.ID, project, layout.FileRef{Source: n.source, Path: n.path}, 0)
+	if err != nil {
+		return err
+	}
+	if a.fileViews[id] != nil {
+		a.fileViews[id].read = false
+	}
+	a.layoutChanged()
+	return nil
+}
+
 func (a *app) toolOpen(req tool.Request, caller terminal.ID) error {
 	t := *req.Target
-	if t.Kind == tool.TargetFile {
-		project, err := a.newTerminalProject(caller)
-		if err != nil {
-			return err
-		}
-		return a.showFile(project, t.Name)
-	}
 	if t.Kind == tool.TargetProject {
 		i := slices.IndexFunc(a.state.Projects, func(p *layout.Project) bool { return strings.EqualFold(p.Name, t.Name) })
 		if i < 0 {

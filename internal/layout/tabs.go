@@ -230,6 +230,12 @@ func (s *State) SelectView(region RegionID, view ViewID) error {
 	return nil
 }
 
+// ViewRegion returns the region containing view, or nil.
+func (s *State) ViewRegion(view ViewID) *Region {
+	r, _ := s.locate(view)
+	return r
+}
+
 func (s *State) locate(view ViewID) (*Region, int) {
 	for _, r := range s.regions() {
 		if i := slices.IndexFunc(r.Views, func(v *View) bool { return v.ID == view }); i >= 0 {
