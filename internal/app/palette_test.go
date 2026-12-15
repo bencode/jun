@@ -68,6 +68,17 @@ func TestOpenArgs(t *testing.T) {
 	if v := activeView(a.tabsTarget()); v == nil || v.File == nil || filepath.Base(v.File.Path) != "notes.md" {
 		t.Fatalf("jun <file> did not show the file in a tab: %+v", v)
 	}
+	other := filepath.Join(wd, "other.md")
+	if err := os.WriteFile(other, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	a.openArgs([]string{"open", "other.md"}, wd)
+	if len(a.state.Projects) != 1 || a.errorOpen {
+		t.Fatal("jun open <file> opened a project, or failed")
+	}
+	if v := activeView(a.tabsTarget()); v == nil || v.File == nil || filepath.Base(v.File.Path) != "other.md" {
+		t.Fatalf("jun open <file> did not show the file in a tab: %+v", v)
+	}
 }
 
 func TestOpenArgsFileWithoutProject(t *testing.T) {

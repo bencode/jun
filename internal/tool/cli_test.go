@@ -122,6 +122,21 @@ func TestTerminalCommandsOverTheSocket(t *testing.T) {
 	if code, out, _ := run(path, "open", "file:docs/a.md"); code != 0 || out != "" {
 		t.Fatalf("open file: %d %q", code, out)
 	}
+	localFile := filepath.Join(t.TempDir(), "design.md")
+	if err := os.WriteFile(localFile, []byte("# hi\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if code, out, errOut := run(path, "open", localFile); code != 0 || out != "" {
+		t.Fatalf("open abs path: %d %q %q", code, out, errOut)
+	}
+	if code, out, errOut := run(path, "open", "cli.go"); code != 0 || out != "" {
+		t.Fatalf("open rel path: %d %q %q", code, out, errOut)
+	}
+	for _, badOpen := range []string{filepath.Join(t.TempDir(), "missing.md"), t.TempDir()} {
+		if code, _, _ := run(path, "open", badOpen); code != 2 {
+			t.Fatalf("open %q: code %d, want 2", badOpen, code)
+		}
+	}
 	got := *recorded
 	want := []Request{{Op: OpTerminals}, {Op: OpScreen, Terminal: 3, Lines: 2}, {Op: OpScreen, Terminal: 9, Lines: DefaultLines},
 		{Op: OpOpen, Target: &Target{Kind: TargetDiff, ID: 7}, In: "Review"},
@@ -129,7 +144,9 @@ func TestTerminalCommandsOverTheSocket(t *testing.T) {
 		{Op: OpSend, Terminal: 3, Text: "a\nb"}, {Op: OpSend, Terminal: 3, Text: "x"},
 		{Op: OpSend, Name: ptr("Euler"), Text: "hi"}, {Op: OpSend, Name: ptr("达芬奇"), Text: "y"},
 		{Op: OpStop, Terminal: 7}, {Op: OpStop, Name: ptr("Euler")},
-		{Op: OpOpen, Target: &Target{Kind: TargetFile, Name: filepath.Join(here, "docs", "a.md")}}}
+		{Op: OpOpen, Target: &Target{Kind: TargetFile, Name: filepath.Join(here, "docs", "a.md")}},
+		{Op: OpOpen, Target: &Target{Kind: TargetFile, Name: localFile}},
+		{Op: OpOpen, Target: &Target{Kind: TargetFile, Name: filepath.Join(here, "cli.go")}}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("requests %+v", got)
 	}

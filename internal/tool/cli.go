@@ -32,11 +32,22 @@ func MistakenCommand(args []string, wd string) string {
 	if _, err := os.Stat(filepath.Join(wd, args[0])); err == nil {
 		return ""
 	}
+	if args[0] == "open" && len(args) > 1 && !slices.ContainsFunc(args[1:], isOpenToolArg) {
+		return ""
+	}
 	words := make([]string, len(args))
 	for i, w := range args {
 		words[i] = shellQuote(w)
 	}
 	return fmt.Sprintf("jun: %q is a tool command; run it as:\n  \"$JUN_BIN\" tool %s\n", args[0], strings.Join(words, " "))
+}
+
+func isOpenToolArg(arg string) bool {
+	if strings.HasPrefix(arg, "-") || arg == string(TargetPeek) {
+		return true
+	}
+	kind, _, ok := strings.Cut(arg, ":")
+	return ok && slices.Contains(targetKinds, TargetKind(kind))
 }
 
 // shellQuote writes w for a shell to read back as one word.
