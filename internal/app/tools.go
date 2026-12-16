@@ -85,9 +85,15 @@ func (a *app) handleTool(stop <-chan struct{}, req tool.Request, callers []int) 
 		return resp
 	}
 	if req.Op == tool.OpSend {
+		if req.Remote != nil {
+			return a.handleRemoteSend(stop, onUI, req)
+		}
 		return a.handleSend(stop, onUI, req)
 	}
 	if req.Op == tool.OpStop {
+		if req.Remote != nil {
+			return a.handleRemoteStop(stop, onUI, req)
+		}
 		return a.handleStop(stop, onUI, req, callers)
 	}
 	if req.Op != tool.OpScreen {
@@ -95,6 +101,9 @@ func (a *app) handleTool(stop <-chan struct{}, req tool.Request, callers []int) 
 	}
 	if req.Lines < 1 || req.Lines > tool.MaxLines {
 		return tool.Response{Error: fmt.Sprintf("lines must be 1 to %d", tool.MaxLines)}
+	}
+	if req.Remote != nil {
+		return a.handleRemoteScreen(stop, onUI, req)
 	}
 	var source *ghostty.Terminal
 	var err error
@@ -300,6 +309,7 @@ func (a *app) toolTerminals(callers []int, named uint64) []tool.Terminal {
 		}
 		result = append(result, t)
 	}
+	result = append(result, a.remoteToolTerminals()...)
 	return result
 }
 

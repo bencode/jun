@@ -83,6 +83,19 @@ func terminalID(arg string) (uint64, error) {
 	return id, nil
 }
 
+// parseRemoteRef reads a remote herdr agent target: <machine>/<pane_id|name>.
+func parseRemoteRef(arg string) (*RemoteRef, bool, error) {
+	s := strings.TrimSpace(arg)
+	machine, target, ok := strings.Cut(s, "/")
+	if !ok {
+		return nil, false, nil
+	}
+	if machine == "" || target == "" || strings.ContainsAny(machine, " \t\r\n") || strings.ContainsAny(target, "\r\n") {
+		return nil, true, fmt.Errorf("remote target must be <machine>/<pane-or-name>: %q", arg)
+	}
+	return &RemoteRef{Machine: machine, Target: target}, true, nil
+}
+
 // parseTerminalRef reads a terminal id (positive integer) or name.
 func parseTerminalRef(arg string) (id uint64, name string, err error) {
 	s := strings.TrimSpace(arg)
@@ -112,18 +125,25 @@ func parseJoin(args []string) (Request, error) {
 
 func parseScreen(args []string) (Request, error) {
 	if len(args) != 1 && (len(args) != 3 || args[1] != "--lines") {
-		return Request{}, fmt.Errorf("screen takes a terminal id and optionally --lines N")
-	}
-	id, err := terminalID(args[0])
-	if err != nil {
-		return Request{}, err
+		return Request{}, fmt.Errorf("screen takes a terminal id or <machine>/<pane|name> and optionally --lines N")
 	}
 	lines := DefaultLines
+	var err error
 	if len(args) == 3 {
 		lines, err = strconv.Atoi(args[2])
 		if err != nil || lines < 1 || lines > MaxLines {
 			return Request{}, fmt.Errorf("--lines must be 1 to %d: %q", MaxLines, args[2])
 		}
+	}
+	if ref, ok, err := parseRemoteRef(args[0]); ok {
+		if err != nil {
+			return Request{}, err
+		}
+		return Request{Op: OpScreen, Remote: ref, Lines: lines}, nil
+	}
+	id, err := terminalID(args[0])
+	if err != nil {
+		return Request{}, err
 	}
 	return Request{Op: OpScreen, Terminal: id, Lines: lines}, nil
 }
@@ -164,13 +184,19 @@ func parseOpen(args []string) (Request, error) {
 
 func parseSend(args []string, stdin io.Reader) (Request, error) {
 	if len(args) != 2 {
-		return Request{}, errors.New("send takes a terminal id or name and a text, or - for standard input")
+		return Request{}, errors.New("send takes a terminal id, name or <machine>/<pane|name> and a text, or - for standard input")
 	}
-	id, name, err := parseTerminalRef(args[0])
+	text, err := readText(args[1], stdin, MaxText)
 	if err != nil {
 		return Request{}, err
 	}
-	text, err := readText(args[1], stdin, MaxText)
+	if ref, ok, err := parseRemoteRef(args[0]); ok {
+		if err != nil {
+			return Request{}, err
+		}
+		return Request{Op: OpSend, Remote: ref, Text: text}, nil
+	}
+	id, name, err := parseTerminalRef(args[0])
 	if err != nil {
 		return Request{}, err
 	}
@@ -183,7 +209,13 @@ func parseSend(args []string, stdin io.Reader) (Request, error) {
 
 func parseStop(args []string) (Request, error) {
 	if len(args) != 1 || isFlag(args[0]) {
-		return Request{}, errors.New("stop takes a terminal id or name")
+		return Request{}, errors.New("stop takes a terminal id, name or <machine>/<pane|name>")
+	}
+	if ref, ok, err := parseRemoteRef(args[0]); ok {
+		if err != nil {
+			return Request{}, err
+		}
+		return Request{Op: OpStop, Remote: ref}, nil
 	}
 	id, name, err := parseTerminalRef(args[0])
 	if err != nil {

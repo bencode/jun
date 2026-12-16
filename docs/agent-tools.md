@@ -25,15 +25,15 @@ Or copy the folders in `skills/` to `~/.claude/skills/` for Claude Code (`$CLAUD
 | Command | Output |
 |---|---|
 | `jun tool help` | The commands, fields, environment and exit status |
-| `jun tool terminals` | Jun's running terminals, as a JSON array, by id |
+| `jun tool terminals` | Jun's running terminals and online remote `herdr` agents, as a JSON array |
 | `jun tool terminals update <id> [--name <name>] [--every <every>] [--at <HH:MM>] [--text <text>] [--no-timer] [--lead <id> \| --no-lead]` | Names the terminal, or drops its name for `''`; sets or drops its timer; sets or drops its lead. Prints nothing. |
 | `jun tool roles` / `roles --mine` / `roles --open` / `roles --team <name>` / `roles <name> [--limit <n>]` | The [roles](#roles), as a JSON array, by name / the role of the caller's session / the open roles no terminal has, leads first / a role and the roles reporting to it / that role with its latest sessions |
 | `jun tool watch` | Agents' status as it changes, as JSON, a line each, until it ends |
-| `jun tool screen <id> [--lines N]` | The last N lines of the terminal's text, as plain text |
+| `jun tool screen <id\|machine/target> [--lines N]` | The last N lines of the terminal's or remote agent's text, as plain text |
 | `jun tool open <target> [--in <perspective>] [--peek]` | Shows the target. Prints nothing. |
 | `jun tool close <target>` | Closes the target. Prints nothing, or what it leaves pending. |
 | `jun tool back` / `jun tool forward` | One step back or forward through where you have been, as ⌘[ and ⌘] go. Prints nothing. |
-| `jun tool send <id\|name> <text>` / `jun tool send <id\|name> -` | Submits the text to the agent in that terminal (by id or running terminal's name), or holds it while the user is typing there. Prints nothing, `sent, not started yet` or `held: …`. |
+| `jun tool send <id\|name\|machine/target> <text>` / `… -` | Submits the text to the agent (by id, running name, or `<machine>/<pane\|name>`). Locally holds while the user types; remotely refuses on input text. |
 | `jun tool message [--title <title>] [--kind <kind>] [--link <resource>] <text>`, or `-` for the text | Shows the text to the user, in [Messages](agents-view.md#messages). Prints the message's id. |
 | `jun tool message update <id> [--kind <kind>] [--task <id>] [<text>]`, or `-` for the text | Changes the message's kind or task, adds a reply, or any of them. Prints nothing. |
 | `jun tool message delete <id>` | Takes the message out, as one sent by mistake. Prints nothing. |
@@ -43,7 +43,7 @@ Or copy the folders in `skills/` to `~/.claude/skills/` for Claude Code (`$CLAUD
 | `jun tool task [--all \| --state <state>…] [--owner <role>] [--project <name>] [--goal <id>] [--match <text>]` / `task <id>` | The tasks, as a JSON array, by their goals / a task, whole, with its goals |
 | `jun tool task add …` / `task update <id> …` / `task delete <id>` | Adds a task and prints its id / changes it / takes it out. The others print nothing. |
 | `jun tool run [--project <name>] [--dir <path>] [--open] <command…>` | Starts a terminal running the command. Prints its id. |
-| `jun tool stop <id\|name>` | Gracefully exits an idle agent (saving its session), then ends the terminal (by id or running name). Prints nothing. |
+| `jun tool stop <id\|name\|machine/target>` | Gracefully exits an idle agent (local or remote `<machine>/<pane\|name>`), then ends the terminal or closes the remote pane. Prints nothing. |
 | `jun tool join <id>` | Makes the agent in that terminal the caller's lead. Prints nothing. |
 | `jun tool leave` | Drops the caller's lead. Prints nothing. |
 | `jun tool loop <every> [--dir <path>] <command…>` | Runs the command every interval in a terminal of its own. Prints the loop's id. |
@@ -73,8 +73,10 @@ Run them as `"$JUN_BIN" tool …`, which works whatever `PATH` and aliases say.
 
 | Field | Meaning |
 |---|---|
-| `id` | The terminal's id, for `screen`. Ids hold while Jun runs; a new run numbers its terminals anew. |
-| `name` | What agents call it, when it has [one](#terminals-update); absent otherwise |
+| `id` | The terminal's id, for local commands; omitted for remote `herdr` agents. Ids hold while Jun runs; a new run numbers its terminals anew. |
+| `machine` | Remote machine name from `remotes` in `settings.yaml`; omitted for local terminals |
+| `pane` | Remote `herdr` `pane_id` (e.g. `w1:p1`); omitted for local terminals |
+| `name` | What agents call it, when it has [one](#terminals-update) (or the remote `herdr` agent name); absent otherwise |
 | `project` | The project the terminal belongs to |
 | `dir` | Its shell's directory |
 | `title` | Its title, as the Agents view or its tab shows it |
@@ -93,7 +95,7 @@ Terminals with closed tabs are listed too: their shells keep running. Terminals 
 `--name <name>` names a terminal, for you and agents to call it by, as in "hand this to Euler" or "what is Euler doing?". `send` and `stop` take the name directly; the other commands take the id from `terminals`.
 
 - **Who**: an agent names itself, which makes the name a [role](#roles); another may name it too, as to bring a role back. A new name takes the place of the one before; `--name ''` drops it.
-- **A name** is one line of at most 64 bytes, not a number, and no other running terminal's, whatever its case.
+- **A name** is one line of at most 64 bytes, not a number, without `/`, and no other running terminal's, whatever its case.
 - **Shown** in [Agents](agents-view.md#order-and-status), beside the terminal's number, and given as `name` by `terminals` and `watch`.
 - **It ends** with the terminal, or when Jun quits; a role stays. A name that is a role also ends when the agent in the terminal does, for the session resumed elsewhere to take it back.
 
@@ -156,6 +158,7 @@ Runs until Jun quits, printing a line as soon as there is news of an agent:
 
 ### screen
 
+- Accepts a local terminal `<id>` or a remote `herdr` agent `<machine>/<pane_id|name>` (configured via `remotes` in `settings.yaml`, e.g. `air/w1:p1`).
 - The terminal's text with its scrollback, after the blank lines below the cursor: 40 lines by default, 1 to 500 with `--lines`.
 - A line the terminal wraps on screen counts as one.
 - An agent's text includes what it draws around its messages: frames, status bars and its input box.
@@ -202,12 +205,12 @@ Exception: `open file:<path>` (or a bare existing file path) does not require yo
 
 ### send
 
-- The first argument is a terminal id (positive integer) or a running terminal's name (case-insensitive; names cannot be numbers, so there is no ambiguity). Use the name for a named agent, since terminal ids change across restarts, and the id only when the terminal has no name. If a known role is not running in any terminal, or no running terminal has that name, `send` fails without submitting.
+- The first argument is a local terminal id (positive integer), a running local terminal's name (case-insensitive; names cannot be numbers or contain `/`), or `<machine>/<pane_id|name>` for an online remote `herdr` agent. Use the name for a named local agent, since terminal ids change across restarts, and the id only when the terminal has no name. If a known role is not running in any terminal, or no running terminal has that name (or multiple remote agents on the same machine share a name), `send` fails without submitting.
 - The text goes in as a paste, then Enter, as when you paste a message and submit it: its line breaks stay in one message. Checked with Claude Code 2.1.318, Codex 0.166.0 and Pi 1.5.0.
 - With `-`, the text is standard input, for long or multi-line messages. Line breaks at its end go; at most 1 MiB.
-- Any agent takes it, whatever it is doing, the caller's own terminal too. A terminal running no agent does not: text there would run as a command.
+- Locally, any agent takes it, whatever it is doing, the caller's own terminal too. A terminal running no agent does not: text there would run as a command. On a remote `herdr` agent, `herdr` refuses `send` while the agent is `waiting` (`agent_blocked`).
 - Once sent, Jun waits up to 5 seconds for the agent to work. If it does not by then, `send` prints `sent, not started yet`, still with status 0.
-- While the user has typed something in the agent's input and not submitted it, Enter would submit it with the text. Jun holds the text instead, and submits it once the input is empty, as the user submits or clears it; `send` prints `held: …` at once, with status 0. Texts sent to an agent while others are held follow them, in order. Held texts go if the agent or Jun quits first. Placeholders and suggested prompts, which agents show dim, are not the user's. While texts are held, the agent's terminal shows how many at its bottom right, as `✉ 2 waiting`, and so does its row in [Agents](agents-view.md#layout).
+- While the user has typed something in a local agent's input and not submitted it, Enter would submit it with the text. Jun holds the text instead, and submits it once the input is empty, as the user submits or clears it; `send` prints `held: …` at once, with status 0. Texts sent to an agent while others are held follow them, in order. Held texts go if the agent or Jun quits first. Placeholders and suggested prompts, which agents show dim, are not the user's. While texts are held, the agent's terminal shows how many at its bottom right, as `✉ 2 waiting`, and so does its row in [Agents](agents-view.md#layout). For a remote `herdr` agent with text in its input, `send` refuses immediately with status 1 instead of holding.
 
 ### message
 
@@ -349,10 +352,10 @@ Absent fields have no value. Jun reads `goals.json` at startup only: quit it bef
 
 - **The command**: the words after the options, joined by spaces into one command line, as `ssh` joins them. Quote a command whose own quotes must stay: `run 'git commit -m "a b"'`.
 - **run** types the command into a new shell, as if you had, so your shell's configuration applies; the shell stays once the command ends. `run codex` starts Codex there. With `--open`, the terminal shows in a tab, focused, under the same rules as `open`.
-- **stop `<id|name>`** ends a terminal cleanly, taking a terminal id or a running terminal's name (case-insensitive, required).
-  - **Idle agent**: sends its exit command (`/exit` for Claude Code and Antigravity CLI, `/quit` for Codex and Pi) so its session is saved cleanly and its role becomes offline, waits up to 8 seconds for the agent to leave the foreground, then closes the shell so no empty terminal stays behind. It never force-kills an agent: if the agent does not exit in time, `stop` returns status 1 and leaves the terminal alive to inspect with `screen`.
+- **stop `<id|name|machine/target>`** ends a terminal cleanly, taking a local terminal id, a running local terminal's name (case-insensitive), or `<machine>/<pane_id|name>` for a remote `herdr` agent (required).
+  - **Idle agent**: sends its exit command (`/exit` for Claude Code and Antigravity CLI, `/quit` for Codex and Pi) so its session is saved cleanly (and locally its role becomes offline), waits up to 8 seconds for the agent to leave the foreground, then closes the local shell or remote `herdr` pane so no empty shell stays behind. It never force-kills an agent: if the agent does not exit in time, `stop` returns status 1 and leaves the terminal or remote pane alive to inspect with `screen`.
   - **Refused**: when the agent is `working` or `waiting`, has text in its input box or held messages waiting to be sent, is already stopping, or is a loop (use `loop cancel <id>`).
-  - **Plain shell** (no agent): ends the shell directly.
+  - **Plain local shell** (no agent): ends the shell directly.
 - **loop** runs the command again and again, each run the interval after the one before ends, so that runs never overlap. The interval is written as `90s`, `5m` or `1h`, at least `1m`.
   - It runs with `$SHELL -l -c`, as a script runs: your login files apply, not `.zshrc`. Write absolute paths, or `"$JUN_BIN"`.
   - Each run shows in the loop's terminal with its time and exit status.

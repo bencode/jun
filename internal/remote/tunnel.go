@@ -19,12 +19,13 @@ import (
 )
 
 const (
-	probeTimeout    = 15 * time.Second
-	tunnelDialWait  = 15 * time.Second
-	tunnelDialStep  = 100 * time.Millisecond
-	backoffInitial  = 1 * time.Second
-	backoffMax      = 30 * time.Second
-	killGracePeriod = 500 * time.Millisecond
+	probeTimeout       = 15 * time.Second
+	tunnelDialWait     = 15 * time.Second
+	tunnelDialStep     = 100 * time.Millisecond
+	backoffInitial     = 1 * time.Second
+	backoffMax         = 30 * time.Second
+	killGracePeriod    = 500 * time.Millisecond
+	paneRefreshTimeout = 2 * time.Second
 )
 
 // procWait tracks an async subprocess Wait() so multiple observers
@@ -284,8 +285,10 @@ func (t *tunnel) applyEvent(ctx context.Context, ev Event, subscribedPanes []str
 		return !slices.Contains(subscribedPanes, ag.PaneID)
 
 	case "pane.agent_status_changed":
+		// herdr's PaneAgentStatusChangedEvent uses skip_serializing_if = Option::is_none,
+		// so an omitted or empty agent field means no agent runs in the pane.
 		kind, ok := MapKind(ev.Agent)
-		if ev.HasAgent && !ok {
+		if !ok {
 			t.mu.Lock()
 			_, existed := t.agents[ev.PaneID]
 			delete(t.agents, ev.PaneID)
@@ -298,9 +301,7 @@ func (t *tunnel) applyEvent(ctx context.Context, ev Event, subscribedPanes []str
 		t.mu.Lock()
 		ag, exists := t.agents[ev.PaneID]
 		if exists {
-			if ok {
-				ag.Kind = kind
-			}
+			ag.Kind = kind
 			ag.Status = MapStatus(ev.AgentStatus)
 			ag.RawStatus = ev.AgentStatus
 			if title := strings.TrimSpace(ev.Title); title != "" {
@@ -335,32 +336,56 @@ func (t *tunnel) applyEvent(ctx context.Context, ev Event, subscribedPanes []str
 			t.mu.Unlock()
 			return false
 		}
-		if exists {
-			if ok {
-				ag.Kind = kind
-			}
-			if ev.TerminalID != "" {
-				ag.TerminalID = ev.TerminalID
-			}
-			if name := strings.TrimSpace(ev.Name); name != "" {
-				ag.Name = name
-			}
-			if title := strings.TrimSpace(ev.Title); title != "" {
-				ag.Title = title
-			}
-			if ev.CWD != "" {
-				ag.CWD = ev.CWD
-			}
-			if ev.AgentStatus != "" {
-				ag.Status = MapStatus(ev.AgentStatus)
-				ag.RawStatus = ev.AgentStatus
-			}
-			t.agents[ev.PaneID] = ag
+		if !exists {
 			t.mu.Unlock()
-			t.mgr.notify()
 			return false
 		}
+		if ok {
+			ag.Kind = kind
+		}
+		if ev.TerminalID != "" {
+			ag.TerminalID = ev.TerminalID
+		}
+		if name := strings.TrimSpace(ev.Name); name != "" {
+			ag.Name = name
+		}
+		if newTitle := strings.TrimSpace(ev.Title); newTitle != "" {
+			ag.Title = newTitle
+		}
+		if ev.CWD != "" {
+			ag.CWD = ev.CWD
+		}
+		if ev.AgentStatus != "" {
+			ag.Status = MapStatus(ev.AgentStatus)
+			ag.RawStatus = ev.AgentStatus
+		}
+		t.agents[ev.PaneID] = ag
 		t.mu.Unlock()
+		t.mgr.notify()
+
+		// herdr's pane.updated carries PaneInfo (without AgentInfo.name) and already
+		// strips spinner noise before emitting terminal_title_stripped changes, so
+		// refreshing synchronously via GetAgent stays low-frequency and catches renames.
+		refreshCtx, cancel := context.WithTimeout(ctx, paneRefreshTimeout)
+		fetched, found, err := t.client.GetAgent(refreshCtx, ev.PaneID)
+		cancel()
+		if err != nil {
+			// Keep the already-patched row; never drop event fields or delete on RPC error.
+			return false
+		}
+		t.mu.Lock()
+		if !found {
+			_, still := t.agents[ev.PaneID]
+			delete(t.agents, ev.PaneID)
+			t.mu.Unlock()
+			if still {
+				t.mgr.notify()
+			}
+			return false
+		}
+		t.agents[fetched.PaneID] = fetched
+		t.mu.Unlock()
+		t.mgr.notify()
 		return false
 	}
 	return false

@@ -157,5 +157,8 @@ func CheckName(name string) error {
 	if _, err := strconv.ParseUint(name, 10, 64); err == nil {
 		return fmt.Errorf("name must not be a number, which ids are: %q", name)
 	}
+	if strings.Contains(name, "/") {
+		return fmt.Errorf("name must not contain '/': %q", name)
+	}
 	return nil
 }
