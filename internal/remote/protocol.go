@@ -154,7 +154,6 @@ type wireAgent struct {
 	PaneID        string `json:"pane_id"`
 	TerminalID    string `json:"terminal_id"`
 	Name          string `json:"name"`
-	Label         string `json:"label"`
 	Title         string `json:"title"`
 	Agent         string `json:"agent"`
 	AgentStatus   string `json:"agent_status"`
@@ -172,7 +171,7 @@ func (w wireAgent) toAgent(machine string) (Agent, bool) {
 	if title == "" && cwd != "" {
 		title = filepath.Base(cwd)
 	}
-	name := strings.TrimSpace(cmp.Or(w.Name, w.Label))
+	name := strings.TrimSpace(w.Name)
 	return Agent{
 		Machine:    machine,
 		PaneID:     w.PaneID,
@@ -233,7 +232,7 @@ func parseEventLine(line []byte) (Event, bool) {
 		ev.HasAgent = true
 		ev.AgentStatus = cmp.Or(ev.AgentStatus, data.Pane.AgentStatus)
 		ev.Title = cmp.Or(ev.Title, data.Pane.Title)
-		ev.Name = cmp.Or(data.Pane.Name, data.Pane.Label)
+		ev.Name = data.Pane.Name
 		ev.CWD = cmp.Or(data.Pane.ForegroundCWD, data.Pane.CWD)
 	}
 	return ev, true

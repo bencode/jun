@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -363,6 +364,15 @@ func TestManagerSocketDirPermissionsAndEventSync(t *testing.T) {
 		return len(s.Machines[0].Agents) == 1 && s.Machines[0].Agents[0].Status == agent.Waiting
 	})
 
+	// Status change event omitting "agent" must preserve live agent and update status.
+	srv.emit(map[string]any{
+		"event": "pane.agent_status_changed",
+		"data":  map[string]any{"pane_id": "w1:p1", "agent_status": "working"},
+	})
+	waitFor("partial status_changed updates status without deleting agent", func(s Snapshot) bool {
+		return len(s.Machines[0].Agents) == 1 && s.Machines[0].Agents[0].Status == agent.Working && s.Machines[0].Agents[0].Kind == agent.Agy
+	})
+
 	// Partial pane.updated without pane/agent must NOT delete the live agent.
 	srv.emit(map[string]any{
 		"event": "pane_updated",
@@ -370,6 +380,15 @@ func TestManagerSocketDirPermissionsAndEventSync(t *testing.T) {
 	})
 	waitFor("partial pane.updated preserves agent and trims title", func(s Snapshot) bool {
 		return len(s.Machines[0].Agents) == 1 && s.Machines[0].Agents[0].Title == "new-title"
+	})
+
+	// pane.updated with PaneInfo.label (and no name) must NOT overwrite Agent.Name.
+	srv.emit(map[string]any{
+		"event": "pane_updated",
+		"data":  map[string]any{"pane": map[string]any{"pane_id": "w1:p1", "agent": "agy", "label": "shell-label", "title": "kept-title"}},
+	})
+	waitFor("pane.updated with label keeps original Agent.Name", func(s Snapshot) bool {
+		return len(s.Machines[0].Agents) == 1 && s.Machines[0].Agents[0].Title == "kept-title" && s.Machines[0].Agents[0].Name == "agy-web"
 	})
 
 	// Agent exits while pane stays open (agent="" in status_changed) -> row removed!
@@ -501,4 +520,139 @@ func TestSyncSocketResubscribesForConnectWindowAgent(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 	}
 	t.Fatalf("expected late agent in snapshot, got %+v", mgr.Snapshot())
+}
+
+func TestStopProcessWithGrandchildHoldingStderrDoesNotHang(t *testing.T) {
+	// Spawn a shell that forks a background sleep inheriting stderr, then sleeps.
+	cmd := exec.Command("/bin/sh", "-c", "sleep 30 & exec sleep 30")
+	cmd.WaitDelay = killGracePeriod
+	stderr := &syncBuffer{}
+	cmd.Stderr = stderr
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	pw := watchProcess(cmd)
+	done := make(chan struct{})
+	go func() {
+		stopProcess(cmd, pw)
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(3 * time.Second):
+		t.Fatal("stopProcess hung while grandchild held stderr pipe")
+	}
+}
+
+func TestTunnelRunWithFakeSSH(t *testing.T) {
+	srv := startFakeHerdr(t)
+	srv.agents["w1:p1"] = wireAgent{PaneID: "w1:p1", TerminalID: "t1", Name: "agy-air", Agent: "agy", AgentStatus: "idle", CWD: "/work/air"}
+
+	binDir := t.TempDir()
+	argsLog := filepath.Join(binDir, "ssh-args.log")
+	dropOnce := filepath.Join(binDir, "drop-once")
+	fakeSSH := filepath.Join(binDir, "ssh")
+	script := `#!/bin/sh
+echo "$@" >> "` + argsLog + `"
+local_sock=""
+prev=""
+is_tunnel=0
+for arg in "$@"; do
+  if [ "$arg" = "-N" ]; then
+    is_tunnel=1
+  fi
+  if [ "$prev" = "-L" ]; then
+    local_sock="${arg%%:*}"
+  fi
+  prev="$arg"
+done
+if [ "$is_tunnel" = "0" ]; then
+  printf '%s' "` + srv.sockPath + `"
+  exit 0
+fi
+ln -sf "` + srv.sockPath + `" "$local_sock"
+if [ ! -f "` + dropOnce + `" ]; then
+  touch "` + dropOnce + `"
+  # Stay up briefly until test removes drop-once marker or kills us.
+  while [ -f "` + dropOnce + `" ]; do sleep 0.05; done
+  exit 255
+fi
+trap 'exit 0' TERM INT
+while true; do sleep 0.1; done
+`
+	if err := os.WriteFile(fakeSSH, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", binDir+":"+os.Getenv("PATH"))
+
+	runtimeDir, err := os.MkdirTemp("", "jr")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(runtimeDir)
+
+	updates := make(chan Snapshot, 32)
+	mgr, err := NewManager(runtimeDir, []settings.Remote{{Name: "air", SSH: "fakehost"}}, func(s Snapshot) {
+		select {
+		case updates <- s:
+		default:
+		}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	mgr.Start(context.Background())
+	defer mgr.Close()
+
+	waitState := func(want ConnState, wantAgents int) {
+		t.Helper()
+		deadline := time.After(5 * time.Second)
+		for {
+			s := mgr.Snapshot()
+			if len(s.Machines) == 1 && s.Machines[0].State == want && len(s.Machines[0].Agents) == wantAgents {
+				return
+			}
+			select {
+			case <-updates:
+			case <-deadline:
+				t.Fatalf("timed out waiting for state=%d agents=%d; got %+v", want, wantAgents, mgr.Snapshot())
+			}
+		}
+	}
+
+	// 1. Initial probe + tunnel connects.
+	waitState(StateConnected, 1)
+
+	// Verify both probe and tunnel disabled SSH ControlMaster/ControlPath.
+	rawArgs, err := os.ReadFile(argsLog)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimSpace(string(rawArgs)), "\n")
+	if len(lines) < 2 {
+		t.Fatalf("expected probe + tunnel ssh invocations, got %q", string(rawArgs))
+	}
+	for _, line := range lines {
+		if !strings.Contains(line, "-o ControlMaster=no -o ControlPath=none") {
+			t.Fatalf("ssh call missing ControlMaster/ControlPath disable flags: %q", line)
+		}
+	}
+
+	// 2. Simulate SSH tunnel drop -> transitions to StateOffline, then auto-reconnects to StateConnected.
+	_ = os.Remove(dropOnce)
+	waitState(StateOffline, 0)
+	waitState(StateConnected, 1)
+
+	// 3. Manager.Close() exits cleanly without hanging.
+	closed := make(chan struct{})
+	go func() {
+		mgr.Close()
+		close(closed)
+	}()
+	select {
+	case <-closed:
+	case <-time.After(3 * time.Second):
+		t.Fatal("Manager.Close() hung")
+	}
 }

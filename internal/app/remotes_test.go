@@ -199,3 +199,77 @@ func waitExited(t *testing.T, s interface{ Exited() bool }) {
 	}
 	t.Fatal("timed out waiting for local attach terminal to exit")
 }
+
+func TestRemoteDropAttachFallbackAndSelfHealing(t *testing.T) {
+	origCmd := remoteAttachCommand
+	remoteAttachCommand = func(_, _ string) []string { return []string{"/bin/sh", "-c", "sleep 30"} }
+	t.Cleanup(func() { remoteAttachCommand = origCmd })
+
+	a, _, _ := agentsApp(t)
+	clear(a.agents)
+	key := remoteKey{Machine: "air", PaneID: "w1:p1"}
+	ag := remote.Agent{Machine: "air", PaneID: "w1:p1", TerminalID: "term_1", Name: "agy-web", Title: "web", CWD: "/work/web", Kind: agent.Agy, Status: agent.Idle}
+	onlineSnap := remote.Snapshot{
+		Machines: []remote.MachineSnapshot{{
+			Config: settings.Remote{Name: "air", SSH: "newmac"},
+			State:  remote.StateConnected,
+			Agents: []remote.Agent{ag},
+		}},
+	}
+	a.applyRemoteSnapshot(onlineSnap)
+
+	// Open in a tab so a.bindings holds a view for the attach terminal, then
+	// simulate immediate dropAttach before PID is reported (by calling dropAttach
+	// right away, or forcing endShell fallback on a fresh session).
+	a.revealRemote(key)
+	id1 := a.remoteAttach[key].LocalID
+	if id1 == 0 {
+		t.Fatal("expected attach terminal")
+	}
+	// Trigger offline drop; whether endShell succeeds or falls back to terminals.Close,
+	// bindings and peek must be clean and session must not linger as an orphan.
+	a.applyRemoteSnapshot(remote.Snapshot{
+		Machines: []remote.MachineSnapshot{{
+			Config: settings.Remote{Name: "air", SSH: "newmac"},
+			State:  remote.StateOffline,
+		}},
+	})
+	if len(a.remoteAttach) != 0 || len(a.attachRemote) != 0 {
+		t.Fatalf("bindings not cleared on offline: %+v %+v", a.remoteAttach, a.attachRemote)
+	}
+	if s := a.terminals.Get(id1); s != nil {
+		waitExited(t, s)
+		a.reapExitedTerminals(0)
+	}
+	for _, bound := range a.bindings {
+		if bound == id1 {
+			t.Fatalf("stale view binding left for dropped attach terminal %d", id1)
+		}
+	}
+
+	// Self-healing in itemLocalID when a session is closed directly via a.terminals.Close
+	// (e.g. deleting a perspective or removing a project).
+	a.applyRemoteSnapshot(onlineSnap)
+	a.peekRemote(key)
+	id2 := a.remoteAttach[key].LocalID
+	if id2 == 0 {
+		t.Fatal("expected second attach terminal")
+	}
+	if err := a.terminals.Close(id2); err != nil {
+		t.Fatal(err)
+	}
+	if got := a.itemLocalID(agentRowItem{Remote: &ag}); got != 0 {
+		t.Fatalf("itemLocalID returned %d for closed attach terminal, want 0", got)
+	}
+
+	// stopRemotes clears a.remoteMgr so late callbacks cannot overwrite state.
+	mgr, err := remote.NewManager(t.TempDir(), []settings.Remote{{Name: "air", SSH: "newmac"}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.remoteMgr = mgr
+	a.stopRemotes()
+	if a.remoteMgr != nil {
+		t.Fatal("stopRemotes did not clear a.remoteMgr")
+	}
+}

@@ -126,7 +126,11 @@ func (a *app) itemStatus(it agentRowItem) agent.Status {
 
 func (a *app) itemLocalID(it agentRowItem) terminal.ID {
 	if it.Remote != nil {
-		return a.remoteAttach[remoteKey{Machine: it.Remote.Machine, PaneID: it.Remote.PaneID}].LocalID
+		id := a.remoteAttach[remoteKey{Machine: it.Remote.Machine, PaneID: it.Remote.PaneID}].LocalID
+		if id != 0 && a.terminals.Get(id) != nil {
+			return id
+		}
+		return 0
 	}
 	return it.Session.ID
 }
@@ -287,7 +291,7 @@ func (a *app) agentCounts(c *ui.Context, items []agentRowItem) {
 
 func (a *app) remoteAgentRow(c *ui.Context, ag remote.Agent, compact bool) ui.Element {
 	key := remoteKey{Machine: ag.Machine, PaneID: ag.PaneID}
-	localID := a.remoteAttach[key].LocalID
+	localID := a.itemLocalID(agentRowItem{Remote: &ag})
 	height := rowHeight
 	if compact {
 		height = compactRowHeight

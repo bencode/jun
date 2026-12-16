@@ -1,7 +1,6 @@
 package app
 
 import (
-	"cmp"
 	"context"
 	"fmt"
 	"log"
@@ -31,11 +30,17 @@ func (a *app) startRemotes() {
 	if len(a.prefs.Remotes) == 0 || a.runtimeDir == "" {
 		return
 	}
-	mgr, err := remote.NewManager(a.runtimeDir, a.prefs.Remotes, func(snap remote.Snapshot) {
+	var mgr *remote.Manager
+	var err error
+	mgr, err = remote.NewManager(a.runtimeDir, a.prefs.Remotes, func(remote.Snapshot) {
 		if a.window == nil {
 			return
 		}
-		a.window.Update(func() { a.applyRemoteSnapshot(snap) })
+		a.window.Update(func() {
+			if a.remoteMgr == mgr {
+				a.applyRemoteSnapshot(mgr.Snapshot())
+			}
+		})
 	})
 	if err != nil {
 		log.Printf("Jun: remotes: %v", err)
@@ -49,8 +54,10 @@ func (a *app) startRemotes() {
 
 // stopRemotes tears down any active remote tunnels on window close.
 func (a *app) stopRemotes() {
-	if a.remoteMgr != nil {
-		a.remoteMgr.Close()
+	mgr := a.remoteMgr
+	a.remoteMgr = nil
+	if mgr != nil {
+		mgr.Close()
 	}
 }
 
@@ -94,11 +101,33 @@ func (a *app) dropAttach(key remoteKey) {
 	}
 	if s := a.terminals.Get(b.LocalID); s != nil && !s.Exited() {
 		if err := endShell(s); err != nil {
-			// Fall back to closing the terminal directly if its shell PID was not yet reported.
-			if closeErr := s.Terminal.Close(); closeErr != nil {
+			// Fall back to closing through terminal.Store (and removing any bound view)
+			// if the shell PID was not yet reported when the machine went offline.
+			a.closeTerminalViews(b.LocalID)
+			if closeErr := a.terminals.Close(b.LocalID); closeErr != nil {
 				log.Printf("Jun: end remote attach %s (#%d): %v (close: %v)", key, b.LocalID, err, closeErr)
 			}
 		}
+	}
+}
+
+func (a *app) closeTerminalViews(id terminal.ID) {
+	changed := false
+	for view, bound := range a.bindings {
+		if bound != id {
+			continue
+		}
+		if err := a.state.CloseView(view); err != nil {
+			log.Printf("Jun: close remote attach view %d: %v", view, err)
+		} else {
+			changed = true
+		}
+		delete(a.bindings, view)
+		delete(a.scroll, view)
+		delete(a.terminalErrors, view)
+	}
+	if changed {
+		a.layoutChanged()
 	}
 }
 
@@ -246,9 +275,8 @@ func remoteDetail(ag remote.Agent) string {
 
 func remoteRowTitle(ag remote.Agent) string {
 	name := remoteDisplayName(ag)
-	title := cmp.Or(ag.Title, "")
-	if title == "" || title == name {
+	if ag.Title == "" || ag.Title == name {
 		return ""
 	}
-	return title
+	return ag.Title
 }

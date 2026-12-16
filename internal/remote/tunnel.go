@@ -212,7 +212,7 @@ func (t *tunnel) syncSocket(ctx context.Context, pw *procWait, stderr *syncBuffe
 						return
 					}
 				}
-			} else {
+			} else if subCtx.Err() == nil {
 				t.replaceAgents(initial)
 				wasConnected = true
 			}
@@ -285,7 +285,7 @@ func (t *tunnel) applyEvent(ctx context.Context, ev Event, subscribedPanes []str
 
 	case "pane.agent_status_changed":
 		kind, ok := MapKind(ev.Agent)
-		if !ok {
+		if ev.HasAgent && !ok {
 			t.mu.Lock()
 			_, existed := t.agents[ev.PaneID]
 			delete(t.agents, ev.PaneID)
@@ -298,7 +298,9 @@ func (t *tunnel) applyEvent(ctx context.Context, ev Event, subscribedPanes []str
 		t.mu.Lock()
 		ag, exists := t.agents[ev.PaneID]
 		if exists {
-			ag.Kind = kind
+			if ok {
+				ag.Kind = kind
+			}
 			ag.Status = MapStatus(ev.AgentStatus)
 			ag.RawStatus = ev.AgentStatus
 			if title := strings.TrimSpace(ev.Title); title != "" {
@@ -340,8 +342,8 @@ func (t *tunnel) applyEvent(ctx context.Context, ev Event, subscribedPanes []str
 			if ev.TerminalID != "" {
 				ag.TerminalID = ev.TerminalID
 			}
-			if ev.Name != "" {
-				ag.Name = ev.Name
+			if name := strings.TrimSpace(ev.Name); name != "" {
+				ag.Name = name
 			}
 			if title := strings.TrimSpace(ev.Title); title != "" {
 				ag.Title = title
@@ -376,10 +378,13 @@ func (t *tunnel) resolveRemoteSocket(ctx context.Context) (string, error) {
 	cmd := exec.CommandContext(probeCtx, "ssh",
 		"-n",
 		"-o", "BatchMode=yes",
+		"-o", "ControlMaster=no",
+		"-o", "ControlPath=none",
 		"-o", "ConnectTimeout=8",
 		"--", t.cfg.SSH,
 		`/bin/sh -c 'printf %s "$HOME/.config/herdr/herdr.sock"'`,
 	)
+	cmd.WaitDelay = killGracePeriod
 	var out, stderr bytes.Buffer
 	cmd.Stdout = &out
 	cmd.Stderr = &stderr
@@ -404,6 +409,8 @@ func startSSHTunnel(sshTarget, localSock, remoteSock string) (*exec.Cmd, *syncBu
 	cmd := exec.Command("ssh",
 		"-N",
 		"-o", "BatchMode=yes",
+		"-o", "ControlMaster=no",
+		"-o", "ControlPath=none",
 		"-o", "ExitOnForwardFailure=yes",
 		"-o", "ConnectTimeout=8",
 		"-o", "ServerAliveInterval=15",
@@ -411,6 +418,7 @@ func startSSHTunnel(sshTarget, localSock, remoteSock string) (*exec.Cmd, *syncBu
 		"-L", localSock+":"+remoteSock,
 		"--", sshTarget,
 	)
+	cmd.WaitDelay = killGracePeriod
 	stderr := &syncBuffer{}
 	cmd.Stderr = stderr
 	if err := cmd.Start(); err != nil {
