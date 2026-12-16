@@ -11,11 +11,11 @@ import (
 // and not submitted, as its screen shows it: vt is the terminal's snapshot,
 // its text with their styles. Agents show the hints in an empty input, such
 // as a placeholder or a suggested prompt, dim; the user's text is not.
-// Antigravity CLI shows them in a color instead, and the user's text in the
-// terminal's own.
+// Claude Code (in light themes) and Antigravity CLI show them in a color
+// instead, and the user's text in the terminal's own.
 func HasDraft(kind Kind, vt []byte) bool {
 	shown := strings.Split(typedText(vt, false), "\n")
-	typed := strings.Split(typedText(vt, kind == Agy), "\n") // the same rows
+	typed := strings.Split(typedText(vt, usesColorHints(kind)), "\n") // the same rows
 	end := len(shown)
 	for end > 0 && strings.TrimSpace(shown[end-1]) == "" {
 		end--
@@ -33,6 +33,10 @@ func HasDraft(kind Kind, vt []byte) bool {
 	default:
 		return boxDraft(shown, typed, "", false)
 	}
+}
+
+func usesColorHints(kind Kind) bool {
+	return kind == Agy || kind == Claude
 }
 
 // boxDraft reads the input agents show in a box between two rules, past the

@@ -27,6 +27,10 @@ func TestHasDraft(t *testing.T) {
 	}{
 		{"claude empty", Claude, vt("⏺ Done.", "", rule, "❯ ", rule, claudeStatus), false},
 		{"claude placeholder", Claude, vt("", rule, "❯ \x1b[0m\x1b[2mTry \"edit app.go to…\"\x1b[0m", rule, claudeStatus), false},
+		{"claude light placeholder, gray without dim", Claude, vt("", rule, "❯ \x1b[0m\x1b[38;2;95;95;95mTry \"fix typecheck errors\"\x1b[0m", rule, claudeStatus), false},
+		{"claude light shell mode, gray placeholder without dim", Claude, vt("", rule, "\x1b[0m\x1b[38;2;225;0;128m! \x1b[0m\x1b[38;2;95;95;95mTry \"fix typecheck errors\"\x1b[0m", rule, claudeStatus), false},
+		{"claude light pasted draft", Claude, vt("", rule, "❯ [Pasted text #1 +6 lines]", rule, claudeStatus), true},
+		{"claude light slash draft with args", Claude, vt("", rule, "❯ \x1b[0m\x1b[38;2;76;76;238m/help\x1b[0m foo", rule, claudeStatus), true},
 		{"claude suggestion, in 256 colors and dim", Claude, vt("", labelled, "❯ \x1b[0m\x1b[38;5;246;2mrun the tests\x1b[0m", rule, claudeStatus), false},
 		{"claude draft", Claude, vt("", rule, "❯ hi draft", rule, claudeStatus), true},
 		{"claude draft under a labelled rule", Claude, vt("", labelled, "❯ 可以的，提PR", rule, claudeStatus), true},
@@ -58,7 +62,7 @@ func TestHasDraft(t *testing.T) {
 	}
 	for _, c := range cases {
 		if got := HasDraft(c.kind, c.screen); got != c.want {
-			t.Errorf("%s: %v, want %v\n%s", c.name, got, c.want, typedText(c.screen, c.kind == Agy))
+			t.Errorf("%s: %v, want %v\n%s", c.name, got, c.want, typedText(c.screen, usesColorHints(c.kind)))
 		}
 	}
 }
