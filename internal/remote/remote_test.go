@@ -26,7 +26,6 @@ type fakeHerdr struct {
 	agents       map[string]wireAgent
 	panes        map[string]wireAgent // includes bare shell panes (agent == "")
 	getAgentErr  bool                 // when true, agent.get returns internal_error
-	getAgentHits int
 	readText     string
 	lastRead     map[string]any
 	lastPrompt   map[string]any
@@ -152,7 +151,6 @@ func (f *fakeHerdr) handleConn(conn net.Conn) {
 		}
 		_ = json.Unmarshal(req.Params, &p)
 		f.mu.Lock()
-		f.getAgentHits++
 		fail := f.getAgentErr
 		ag, ok := f.agents[p.Target]
 		f.mu.Unlock()
@@ -372,25 +370,7 @@ func TestManagerSocketDirPermissionsAndEventSync(t *testing.T) {
 		return len(s.Machines[0].Agents) == 1 && s.Machines[0].Agents[0].Status == agent.Waiting
 	})
 
-	// Title-only pane.updated (title changed) must update title and SKIP GetAgent.
-	srv.mu.Lock()
-	hitsBeforeTitle := srv.getAgentHits
-	srv.mu.Unlock()
-	srv.emit(map[string]any{
-		"event": "pane_updated",
-		"data":  map[string]any{"pane_id": "w1:p1", "title": "  new-title  "},
-	})
-	waitFor("title-only pane.updated preserves agent and trims title", func(s Snapshot) bool {
-		return len(s.Machines[0].Agents) == 1 && s.Machines[0].Agents[0].Title == "new-title"
-	})
-	srv.mu.Lock()
-	hitsAfterTitle := srv.getAgentHits
-	srv.mu.Unlock()
-	if hitsAfterTitle != hitsBeforeTitle {
-		t.Fatalf("title-only pane.updated unexpectedly called GetAgent (%d -> %d)", hitsBeforeTitle, hitsAfterTitle)
-	}
-
-	// pane.updated with PaneInfo.label and unchanged title refreshes Name via GetAgent.
+	// pane.updated with PaneInfo.label and a new title refreshes renamed Agent.Name via GetAgent.
 	srv.mu.Lock()
 	renamed := srv.agents["w1:p1"]
 	renamed.Name = "agy-renamed"
@@ -399,10 +379,10 @@ func TestManagerSocketDirPermissionsAndEventSync(t *testing.T) {
 	srv.mu.Unlock()
 	srv.emit(map[string]any{
 		"event": "pane_updated",
-		"data":  map[string]any{"pane": map[string]any{"pane_id": "w1:p1", "agent": "agy", "label": "shell-label", "title": "new-title"}},
+		"data":  map[string]any{"pane": map[string]any{"pane_id": "w1:p1", "agent": "agy", "label": "shell-label", "title": "  new-title  "}},
 	})
-	waitFor("pane.updated refreshes renamed Agent.Name via GetAgent", func(s Snapshot) bool {
-		return len(s.Machines[0].Agents) == 1 && s.Machines[0].Agents[0].Name == "agy-renamed"
+	waitFor("pane.updated refreshes renamed Agent.Name and title via GetAgent", func(s Snapshot) bool {
+		return len(s.Machines[0].Agents) == 1 && s.Machines[0].Agents[0].Name == "agy-renamed" && s.Machines[0].Agents[0].Title == "new-title"
 	})
 
 	// pane.updated when GetAgent errors must keep patched event fields and NOT delete the row.

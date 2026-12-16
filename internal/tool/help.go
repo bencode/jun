@@ -161,13 +161,14 @@ Sending:
       a named local agent, since terminal ids change across restarts, and
       the id only when it has no name. Refused when no running terminal
       has that name. With -, the text is standard input. Line breaks at
-      its end go; at most 1 MiB. Any agent takes it, whatever it is doing,
-      the caller's own too; a terminal running no agent does not. Prints
+      its end go; at most 1 MiB. Locally, any agent takes it, whatever it
+      is doing, the caller's own too; a terminal running no agent does not.
+      On a remote herdr agent, herdr refuses send while the agent is waiting
+      (agent_blocked), and Jun refuses if its input holds text. Prints
       nothing once the agent works, else "sent, not started yet" after 5
       seconds. While the user has typed in a local agent's input and not
       submitted it, Jun holds the text, after any held before, and submits
-      it once the input is empty; it prints "held: ..." at once. For a
-      remote agent with text in its input, send refuses with an error.
+      it once the input is empty; it prints "held: ..." at once.
   jun tool message [--title <title>] [--kind <kind>] [--link <resource>] [--task <id>] <text>
   jun tool message [--title <title>] [--kind <kind>] [--link <resource>] [--task <id>] -
       Shows the text to the user, in Messages in Global, without

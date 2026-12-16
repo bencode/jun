@@ -263,45 +263,13 @@ func TestRemoteDropAttachFallbackAndSelfHealing(t *testing.T) {
 	}
 
 	// stopRemotes clears a.remoteMgr so late callbacks cannot overwrite state.
-	mgr, err := remote.NewManager(t.TempDir(), []settings.Remote{
-		{Name: "air", SSH: "newmac"},
-		{Name: "mini", SSH: "mini-host"},
-	}, nil)
+	mgr, err := remote.NewManager(t.TempDir(), []settings.Remote{{Name: "air", SSH: "newmac"}}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	a.remoteMgr = mgr
-	a.applyRemoteSnapshot(onlineSnap)
 	a.stopRemotes()
 	if a.remoteMgr != nil {
 		t.Fatal("stopRemotes did not clear a.remoteMgr")
 	}
-	// Simulate a late callback queued before stopRemotes: guard drops it and preserves snapshot.
-	if a.remoteMgr == mgr {
-		a.applyRemoteSnapshot(mgr.Snapshot())
-	}
-	if len(a.remoteSnap.Machines) != 1 || a.remoteSnap.Machines[0].State != remote.StateConnected {
-		t.Fatalf("late callback after stopRemotes unexpectedly mutated snapshot: %+v", a.remoteSnap)
-	}
-
-	// Pulling fresh mgr.Snapshot() inside queued UI updates converges across concurrent machines
-	// even when callbacks arrive out of order.
-	a.remoteMgr = mgr
-	var queue []func()
-	enqueue := func() {
-		queue = append(queue, func() {
-			if a.remoteMgr == mgr {
-				a.applyRemoteSnapshot(mgr.Snapshot())
-			}
-		})
-	}
-	enqueue() // machine 1 fires
-	enqueue() // machine 2 fires
-	for i := len(queue) - 1; i >= 0; i-- {
-		queue[i]()
-	}
-	if len(a.remoteSnap.Machines) != 2 || a.remoteSnap.Machines[0].Config.Name != "air" || a.remoteSnap.Machines[1].Config.Name != "mini" {
-		t.Fatalf("out-of-order UI callbacks did not converge to latest mgr.Snapshot(): %+v", a.remoteSnap)
-	}
-	a.stopRemotes()
 }

@@ -3,7 +3,10 @@ package app
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
+	"net"
+	"os"
 	"slices"
 	"strings"
 	"time"
@@ -14,11 +17,14 @@ import (
 )
 
 var (
-	remoteRPCTimeout   = 8 * time.Second
-	remoteCloseTimeout = 5 * time.Second
-	remoteSendWait     = 5 * time.Second
-	remoteStopPanePoll = time.Second
-	remoteDraftLines   = 30
+	remoteRPCTimeout      = 8 * time.Second
+	remoteOpBudget        = 13 * time.Second // fits under tool.exchangeTimeout (15s)
+	remoteSendStepTimeout = 4 * time.Second
+	remoteStopStepTimeout = 3 * time.Second
+	remoteCloseTimeout    = 3 * time.Second
+	remoteSendWait        = 5 * time.Second
+	remoteStopPanePoll    = time.Second
+	remoteDraftLines      = 30
 )
 
 // remoteClientLookup resolves a connected remote.Client by machine name.
@@ -118,6 +124,23 @@ func remoteRPCContext(stop <-chan struct{}, timeout time.Duration) (context.Cont
 	return ctx, cancel
 }
 
+func isTimeoutError(ctx context.Context, err error) bool {
+	if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, os.ErrDeadlineExceeded) || errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		return true
+	}
+	var netErr net.Error
+	return errors.As(err, &netErr) && netErr.Timeout()
+}
+
+func remoteStepContext(stop <-chan struct{}, opDeadline time.Time, stepMax time.Duration) (context.Context, context.CancelFunc, bool) {
+	rem := time.Until(opDeadline)
+	if rem <= 0 {
+		return nil, func() {}, false
+	}
+	ctx, cancel := remoteRPCContext(stop, min(stepMax, rem))
+	return ctx, cancel, true
+}
+
 func (a *app) handleRemoteScreen(stop <-chan struct{}, onUI func(func()) bool, req tool.Request) tool.Response {
 	var key remoteKey
 	var client *remote.Client
@@ -141,6 +164,7 @@ func (a *app) handleRemoteSend(stop <-chan struct{}, onUI func(func()) bool, req
 	if len(req.Text) == 0 || len(req.Text) > tool.MaxText {
 		return tool.Response{Error: fmt.Sprintf("text must be 1 to %d bytes", tool.MaxText)}
 	}
+	opDeadline := time.Now().Add(remoteOpBudget)
 	var key remoteKey
 	var info remote.Agent
 	var client *remote.Client
@@ -152,8 +176,13 @@ func (a *app) handleRemoteSend(stop <-chan struct{}, onUI func(func()) bool, req
 		return tool.Response{Error: err.Error()}
 	}
 
-	readCtx, readCancel := remoteRPCContext(stop, remoteRPCTimeout)
-	ansi, err := client.Read(readCtx, key.PaneID, "visible", remoteDraftLines, "ansi", false)
+	readCtx, readCancel, ok := remoteStepContext(stop, opDeadline, remoteSendStepTimeout)
+	if !ok {
+		return tool.Response{Error: fmt.Sprintf("remote send to %s timed out before reading input", key)}
+	}
+	// Use "recent" (not "visible") so draft detection still sees the bottom input
+	// box even when the remote pane is scrolled up in scrollback.
+	ansi, err := client.Read(readCtx, key.PaneID, "recent", remoteDraftLines, "ansi", false)
 	readCancel()
 	if err != nil {
 		return tool.Response{Error: err.Error()}
@@ -162,14 +191,25 @@ func (a *app) handleRemoteSend(stop <-chan struct{}, onUI func(func()) bool, req
 		return tool.Response{Error: fmt.Sprintf("remote agent %s has text in its input", key)}
 	}
 
-	promptCtx, promptCancel := remoteRPCContext(stop, remoteRPCTimeout)
+	promptCtx, promptCancel, ok := remoteStepContext(stop, opDeadline, remoteSendStepTimeout)
+	if !ok {
+		return tool.Response{Error: fmt.Sprintf("remote send to %s timed out before sending", key)}
+	}
 	err = client.Prompt(promptCtx, key.PaneID, req.Text)
+	timedOut := isTimeoutError(promptCtx, err)
 	promptCancel()
 	if err != nil {
+		if timedOut {
+			return tool.Response{Error: fmt.Sprintf("remote send to %s timed out; the message may already have been sent, check its screen before retrying", key)}
+		}
 		return tool.Response{Error: err.Error()}
 	}
 
-	for deadline := time.Now().Add(remoteSendWait); time.Now().Before(deadline); {
+	waitDeadline := time.Now().Add(remoteSendWait)
+	if opDeadline.Before(waitDeadline) {
+		waitDeadline = opDeadline
+	}
+	for time.Now().Before(waitDeadline) {
 		var working bool
 		if !onUI(func() {
 			ag, _, ok := a.remoteAgentByKey(key)
@@ -190,6 +230,7 @@ func (a *app) handleRemoteSend(stop <-chan struct{}, onUI func(func()) bool, req
 }
 
 func (a *app) handleRemoteStop(stop <-chan struct{}, onUI func(func()) bool, req tool.Request) tool.Response {
+	opDeadline := time.Now().Add(remoteOpBudget)
 	var key remoteKey
 	var info remote.Agent
 	var client *remote.Client
@@ -208,8 +249,11 @@ func (a *app) handleRemoteStop(stop <-chan struct{}, onUI func(func()) bool, req
 		return tool.Response{Error: err.Error()}
 	}
 
-	readCtx, readCancel := remoteRPCContext(stop, remoteRPCTimeout)
-	ansi, err := client.Read(readCtx, key.PaneID, "visible", remoteDraftLines, "ansi", false)
+	readCtx, readCancel, ok := remoteStepContext(stop, opDeadline, remoteStopStepTimeout)
+	if !ok {
+		return tool.Response{Error: fmt.Sprintf("remote stop for %s timed out before reading input", key)}
+	}
+	ansi, err := client.Read(readCtx, key.PaneID, "recent", remoteDraftLines, "ansi", false)
 	readCancel()
 	if err != nil {
 		return tool.Response{Error: err.Error()}
@@ -238,14 +282,26 @@ func (a *app) handleRemoteStop(stop <-chan struct{}, onUI func(func()) bool, req
 	}
 	defer onUI(func() { delete(a.remoteStopping, key) })
 
-	promptCtx, promptCancel := remoteRPCContext(stop, remoteRPCTimeout)
+	promptCtx, promptCancel, ok := remoteStepContext(stop, opDeadline, remoteStopStepTimeout)
+	if !ok {
+		return tool.Response{Error: fmt.Sprintf("remote stop for %s timed out before sending exit command", key)}
+	}
 	err = client.Prompt(promptCtx, key.PaneID, exitCmd)
+	timedOut := isTimeoutError(promptCtx, err)
 	promptCancel()
 	if err != nil {
+		if timedOut {
+			return tool.Response{Error: fmt.Sprintf("remote stop for %s timed out sending exit command; check its screen before retrying", key)}
+		}
 		return tool.Response{Error: err.Error()}
 	}
 
-	exited, samePane, err := a.waitRemoteAgentExit(stop, onUI, key, info.TerminalID, client)
+	// Reserve at least 1s of the total budget for ClosePane when enough budget remains.
+	waitLimit := stopAgentTimeout
+	if rem := time.Until(opDeadline) - time.Second; rem < waitLimit {
+		waitLimit = max(rem, 0)
+	}
+	exited, samePane, err := a.waitRemoteAgentExit(stop, onUI, key, info.TerminalID, client, waitLimit)
 	if err != nil {
 		return tool.Response{Error: err.Error()}
 	}
@@ -253,7 +309,10 @@ func (a *app) handleRemoteStop(stop <-chan struct{}, onUI func(func()) bool, req
 		return tool.Response{Error: fmt.Sprintf("remote agent %s did not exit within %s; check its screen", key, stopAgentTimeout)}
 	}
 	if samePane {
-		closeCtx, closeCancel := remoteRPCContext(stop, remoteCloseTimeout)
+		closeCtx, closeCancel, ok := remoteStepContext(stop, opDeadline, remoteCloseTimeout)
+		if !ok {
+			return tool.Response{Error: fmt.Sprintf("remote agent %s exited, but closing pane timed out; check its screen", key)}
+		}
 		err = client.ClosePane(closeCtx, key.PaneID)
 		closeCancel()
 		if err != nil {
@@ -280,10 +339,10 @@ func (a *app) validateRemoteStop(key remoteKey, info remote.Agent) (string, erro
 	return cmd, nil
 }
 
-func (a *app) waitRemoteAgentExit(stop <-chan struct{}, onUI func(func()) bool, key remoteKey, origTID string, client *remote.Client) (exited, samePane bool, err error) {
+func (a *app) waitRemoteAgentExit(stop <-chan struct{}, onUI func(func()) bool, key remoteKey, origTID string, client *remote.Client, waitLimit time.Duration) (exited, samePane bool, err error) {
 	lastPaneCheck := time.Time{}
 	wasInSnap := true
-	for deadline := time.Now().Add(stopAgentTimeout); time.Now().Before(deadline); {
+	for deadline := time.Now().Add(waitLimit); time.Now().Before(deadline); {
 		var inSnap bool
 		if !onUI(func() {
 			ag, _, ok := a.remoteAgentByKey(key)

@@ -24,6 +24,8 @@ type fakeRemoteToolServer struct {
 	mu          sync.Mutex
 	readText    string
 	visibleANSI string
+	recentANSI  string
+	promptDelay time.Duration
 	panes       map[string]map[string]any
 	prompts     []string
 	closedPanes []string
@@ -90,8 +92,11 @@ func (s *fakeRemoteToolServer) handle(conn net.Conn) {
 		_ = json.Unmarshal(req.Params, &p)
 		s.mu.Lock()
 		text := s.readText
-		if p.Source == "visible" {
+		switch p.Source {
+		case "visible":
 			text = s.visibleANSI
+		case "recent":
+			text = s.recentANSI
 		}
 		s.mu.Unlock()
 		reply(map[string]any{"id": req.ID, "result": map[string]any{"type": "pane_read", "read": map[string]any{"text": text}}})
@@ -103,9 +108,13 @@ func (s *fakeRemoteToolServer) handle(conn net.Conn) {
 		}
 		_ = json.Unmarshal(req.Params, &p)
 		s.mu.Lock()
+		delay := s.promptDelay
 		s.prompts = append(s.prompts, p.Target+":"+p.Text)
 		cb := s.onPrompt
 		s.mu.Unlock()
+		if delay > 0 {
+			time.Sleep(delay)
+		}
 		if cb != nil {
 			cb(p.Target, p.Text)
 		}
@@ -221,9 +230,13 @@ func TestRemoteToolTerminalsAndScreen(t *testing.T) {
 }
 
 func TestRemoteToolSendDraftRefuseAndDeliver(t *testing.T) {
-	origSendWait := remoteSendWait
+	origSendWait, origStep := remoteSendWait, remoteSendStepTimeout
 	remoteSendWait = 300 * time.Millisecond
-	t.Cleanup(func() { remoteSendWait = origSendWait })
+	remoteSendStepTimeout = 200 * time.Millisecond
+	t.Cleanup(func() {
+		remoteSendWait = origSendWait
+		remoteSendStepTimeout = origStep
+	})
 
 	srv := startFakeRemoteToolServer(t)
 	a, onUI := setupRemoteToolApp(t, srv,
@@ -231,18 +244,19 @@ func TestRemoteToolSendDraftRefuseAndDeliver(t *testing.T) {
 	)
 	stop := make(chan struct{})
 
-	// 1. User has a real draft in Claude's input box -> refuse immediately without calling agent.prompt.
-	srv.visibleANSI = "────────\n❯ hello user draft\n────────\n"
+	// 1. Remote pane scrolled up (visible has no input box), but recent has a real user draft -> MUST refuse!
+	srv.visibleANSI = "old scrollback line 1\nold scrollback line 2\n"
+	srv.recentANSI = "────────\n❯ hello user draft\n────────\n"
 	resp := a.handleRemoteSend(stop, onUI, tool.Request{Op: tool.OpSend, Remote: &tool.RemoteRef{Machine: "air", Target: "claude-air"}, Text: "ping"})
 	if !strings.Contains(resp.Error, "has text in its input") {
-		t.Fatalf("expected draft refusal, got %+v", resp)
+		t.Fatalf("expected draft refusal when scrolled up, got %+v", resp)
 	}
 	if len(srv.prompts) != 0 {
 		t.Fatalf("prompt should not be sent when draft exists: %v", srv.prompts)
 	}
 
-	// 2. Dim/muted placeholder only -> HasDraft is false -> sends prompt and observes Working transition.
-	srv.visibleANSI = "────────\n❯ \x1b[38;5;8mTry \"fix tests\"\x1b[0m\n────────\n"
+	// 2. Dim/muted placeholder only in recent -> HasDraft is false -> sends prompt and observes Working transition.
+	srv.recentANSI = "────────\n❯ \x1b[38;5;8mTry \"fix tests\"\x1b[0m\n────────\n"
 	srv.onPrompt = func(_, _ string) {
 		onUI(func() {
 			a.remoteSnap.Machines[0].Agents[0].Status = agent.Working
@@ -262,6 +276,15 @@ func TestRemoteToolSendDraftRefuseAndDeliver(t *testing.T) {
 	resp = a.handleRemoteSend(stop, onUI, tool.Request{Op: tool.OpSend, Remote: &tool.RemoteRef{Machine: "air", Target: "claude-air"}, Text: "ping2"})
 	if resp.Error != "" || resp.Message != "sent, not started yet" {
 		t.Fatalf("expected 'sent, not started yet', got %+v", resp)
+	}
+
+	// 4. Slow agent.prompt exceeding step timeout warns that message may already have been sent.
+	srv.mu.Lock()
+	srv.promptDelay = 350 * time.Millisecond
+	srv.mu.Unlock()
+	resp = a.handleRemoteSend(stop, onUI, tool.Request{Op: tool.OpSend, Remote: &tool.RemoteRef{Machine: "air", Target: "claude-air"}, Text: "ping3"})
+	if !strings.Contains(resp.Error, "may already have been sent") || !strings.Contains(resp.Error, "screen") {
+		t.Fatalf("expected timeout duplicate-send warning, got %+v", resp)
 	}
 }
 
@@ -302,14 +325,16 @@ func TestRemoteToolStopGuardsTimeoutReuseAndCleanClose(t *testing.T) {
 	}
 	onUI(func() { delete(a.remoteStopping, remoteKey{Machine: "air", PaneID: "w1:p1"}) })
 
-	srv.visibleANSI = "────────\n> unsent user draft\n────────\n"
+	// Scrolled up (visible has no input box), but recent holds a draft -> stop MUST refuse!
+	srv.visibleANSI = "old scrollback\n"
+	srv.recentANSI = "────────\n> unsent user draft\n────────\n"
 	resp = a.handleRemoteStop(stop, onUI, tool.Request{Op: tool.OpStop, Remote: &tool.RemoteRef{Machine: "air", Target: "w1:p1"}})
 	if !strings.Contains(resp.Error, "has text in its input") {
-		t.Fatalf("expected stop draft refusal, got %+v", resp)
+		t.Fatalf("expected stop draft refusal when scrolled up, got %+v", resp)
 	}
 
 	// 3. Refuse when agent does not exit within timeout; NEVER call pane.close!
-	srv.visibleANSI = "────────\n> \n────────\n"
+	srv.recentANSI = "────────\n> \n────────\n"
 	srv.panes["w1:p1"] = map[string]any{"pane_id": "w1:p1", "terminal_id": "t1", "agent": "agy"}
 	resp = a.handleRemoteStop(stop, onUI, tool.Request{Op: tool.OpStop, Remote: &tool.RemoteRef{Machine: "air", Target: "w1:p1"}})
 	if !strings.Contains(resp.Error, "did not exit within") {

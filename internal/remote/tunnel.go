@@ -340,8 +340,6 @@ func (t *tunnel) applyEvent(ctx context.Context, ev Event, subscribedPanes []str
 			t.mu.Unlock()
 			return false
 		}
-		newTitle := strings.TrimSpace(ev.Title)
-		titleChanged := newTitle != "" && newTitle != ag.Title
 		if ok {
 			ag.Kind = kind
 		}
@@ -351,7 +349,7 @@ func (t *tunnel) applyEvent(ctx context.Context, ev Event, subscribedPanes []str
 		if name := strings.TrimSpace(ev.Name); name != "" {
 			ag.Name = name
 		}
-		if newTitle != "" {
+		if newTitle := strings.TrimSpace(ev.Title); newTitle != "" {
 			ag.Title = newTitle
 		}
 		if ev.CWD != "" {
@@ -365,11 +363,9 @@ func (t *tunnel) applyEvent(ctx context.Context, ev Event, subscribedPanes []str
 		t.mu.Unlock()
 		t.mgr.notify()
 
-		// Skip GetAgent on OSC title-only bursts (herdr terminal_titles.rs:73);
-		// otherwise refresh synchronously so agent renames update Agent.Name.
-		if titleChanged {
-			return false
-		}
+		// herdr's pane.updated carries PaneInfo (without AgentInfo.name) and already
+		// strips spinner noise before emitting terminal_title_stripped changes, so
+		// refreshing synchronously via GetAgent stays low-frequency and catches renames.
 		refreshCtx, cancel := context.WithTimeout(ctx, paneRefreshTimeout)
 		fetched, found, err := t.client.GetAgent(refreshCtx, ev.PaneID)
 		cancel()

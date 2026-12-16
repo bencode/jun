@@ -298,7 +298,7 @@ fi'
 - **Loops run as scripts.** A loop runs its command with `$SHELL -l -c`: login files apply, `.zshrc` does not. Write absolute paths, or `"$JUN_BIN"`. A run waits for the one before to end.
 - **Loops cost.** Each run that sends wakes an agent and spends its tokens. Send only what needs an agent's judgement, choose the interval for the task, and cancel loops you no longer need: they last until cancelled or Jun quits.
 - **Only agents take `send`.** A terminal running no agent refuses it, since the text would run as a command.
-- **`send` does not look.** It pastes and presses Enter whatever the agent shows: on a `waiting` question, that Enter can answer it. Read the `screen` before you send, and have a scheduled send check the status.
+- **`send` does not look.** Locally, it pastes and presses Enter whatever the agent shows: on a `waiting` question, that Enter can answer it. Read the `screen` before you send, and have a scheduled send check the status. On a remote `herdr` agent, `herdr` refuses `send` while the agent is `waiting` (`agent_blocked`).
 - **Drafts.** While the user has text in a local agent's input box, Jun holds what you send, prints `held: …`, and submits it once the input is empty. Do not send it again. On a remote `herdr` agent with text in its input, `send` refuses immediately with status 1 instead of holding.
 - **Questions are the user's.** A `waiting` agent asks the user; do not answer its permissions or choices with `send`. Tell the user with `message --kind ask --link terminal:<id>`: a click peeks it.
 - **A file shown outside the project does not follow its changes.** After writing to it, `open file:` again.
