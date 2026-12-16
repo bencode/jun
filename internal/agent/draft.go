@@ -11,11 +11,12 @@ import (
 // and not submitted, as its screen shows it: vt is the terminal's snapshot,
 // its text with their styles. Agents show the hints in an empty input, such
 // as a placeholder or a suggested prompt, dim; the user's text is not.
-// Claude Code (in light themes) and Antigravity CLI show them in a color
-// instead, and the user's text in the terminal's own.
+// Claude Code (in light themes) and Antigravity CLI show them in a muted
+// gray foreground instead, while chromatic syntax highlights (such as
+// Claude's slash commands) and default-foreground text remain user input.
 func HasDraft(kind Kind, vt []byte) bool {
 	shown := strings.Split(typedText(vt, false), "\n")
-	typed := strings.Split(typedText(vt, usesColorHints(kind)), "\n") // the same rows
+	typed := strings.Split(typedText(vt, usesMutedHints(kind)), "\n") // the same rows
 	end := len(shown)
 	for end > 0 && strings.TrimSpace(shown[end-1]) == "" {
 		end--
@@ -35,10 +36,9 @@ func HasDraft(kind Kind, vt []byte) bool {
 	}
 }
 
-// usesColorHints reports whether kind shows empty-input hints in a
-// foreground color rather than dim, while keeping user text in the
-// terminal's default foreground.
-func usesColorHints(kind Kind) bool {
+// usesMutedHints reports whether kind shows empty-input hints in a muted
+// gray foreground rather than dim.
+func usesMutedHints(kind Kind) bool {
 	return kind == Agy || kind == Claude
 }
 
@@ -83,9 +83,8 @@ func codexDraft(lines []string) bool {
 }
 
 // typedText turns a VT snapshot into its text, a line each row, with dim
-// text as blanks, and with colorHints text in a foreground color of its
-// own too.
-func typedText(vt []byte, colorHints bool) string {
+// text as blanks, and with mutedHints text in a muted gray foreground too.
+func typedText(vt []byte, mutedHints bool) string {
 	var b strings.Builder
 	var style textStyle
 	for i := 0; i < len(vt); {
@@ -105,7 +104,7 @@ func typedText(vt []byte, colorHints bool) string {
 		default:
 			r, n := utf8.DecodeRune(vt[i:])
 			i += n
-			if style.dim || colorHints && style.color {
+			if style.dim || mutedHints && style.muted {
 				r = ' '
 			}
 			b.WriteRune(r)
@@ -152,9 +151,9 @@ func escape(vt []byte, i int) (int, string) {
 	}
 }
 
-// textStyle is what of the style of text tells a hint: dim, or in a
-// foreground color rather than the terminal's own.
-type textStyle struct{ dim, color bool }
+// textStyle is what of the style of text tells a hint: dim, or in a muted
+// gray foreground rather than the terminal's own or a chromatic highlight.
+type textStyle struct{ dim, muted bool }
 
 // sgrStyle is the style of text after the SGR parameters, style before them.
 func sgrStyle(params string, style textStyle) textStyle {
@@ -172,12 +171,14 @@ func sgrStyle(params string, style textStyle) textStyle {
 		case code == 2:
 			style.dim = true
 		case code == 39:
-			style.color = false
-		case code >= 30 && code <= 37 || code >= 90 && code <= 97:
-			style.color = true
+			style.muted = false
+		case code == 90:
+			style.muted = true
+		case code >= 30 && code <= 37 || code >= 91 && code <= 97:
+			style.muted = false
 		case code == 38 || code == 48 || code == 58: // a color, its parameters after it unless given with colons
 			if code == 38 {
-				style.color = true
+				style.muted = isMuted38(fields, k)
 			}
 			if strings.Contains(fields[k], ":") || k+1 >= len(fields) {
 				continue
@@ -190,4 +191,47 @@ func sgrStyle(params string, style textStyle) textStyle {
 		}
 	}
 	return style
+}
+
+func isMuted38(fields []string, k int) bool {
+	if strings.Contains(fields[k], ":") {
+		parts := strings.Split(fields[k], ":")
+		if len(parts) >= 3 && parts[1] == "5" {
+			n, err := strconv.Atoi(parts[2])
+			return err == nil && isGray256(n)
+		}
+		if len(parts) >= 6 && parts[1] == "2" {
+			return parseGrayRGB(parts[3], parts[4], parts[5])
+		}
+		if len(parts) == 5 && parts[1] == "2" {
+			return parseGrayRGB(parts[2], parts[3], parts[4])
+		}
+		return false
+	}
+	if k+2 < len(fields) && fields[k+1] == "5" {
+		n, err := strconv.Atoi(fields[k+2])
+		return err == nil && isGray256(n)
+	}
+	if k+4 < len(fields) && fields[k+1] == "2" {
+		return parseGrayRGB(fields[k+2], fields[k+3], fields[k+4])
+	}
+	return false
+}
+
+func isGray256(n int) bool {
+	return n == 8 || (n >= 234 && n <= 253)
+}
+
+func parseGrayRGB(rs, gs, bs string) bool {
+	r, err1 := strconv.Atoi(rs)
+	g, err2 := strconv.Atoi(gs)
+	b, err3 := strconv.Atoi(bs)
+	if err1 != nil || err2 != nil || err3 != nil {
+		return false
+	}
+	if r < 0 || r > 255 || g < 0 || g > 255 || b < 0 || b > 255 {
+		return false
+	}
+	lo, hi := min(r, g, b), max(r, g, b)
+	return lo >= 24 && hi <= 232 && hi-lo <= 16
 }
