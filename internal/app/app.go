@@ -9,6 +9,7 @@ import (
 	"github.com/bencode/jun/internal/goals"
 	"github.com/bencode/jun/internal/history"
 	"github.com/bencode/jun/internal/layout"
+	"github.com/bencode/jun/internal/remote"
 	"github.com/bencode/jun/internal/roles"
 	"github.com/bencode/jun/internal/settings"
 	"github.com/bencode/jun/internal/terminal"
@@ -106,7 +107,12 @@ type app struct {
 	agentPolling    bool
 	heldSends       map[terminal.ID][]string // texts sent to agents while the user had a draft, in order
 	stopping        map[terminal.ID]bool     // terminals currently undergoing jun tool stop
-	watched         watchedAgents            // what `jun tool watch` has told
+	remoteMgr       *remote.Manager
+	remoteSnap      remote.Snapshot             // UI-thread-only mirror of remote machines & agents
+	remoteAttach    map[remoteKey]attachBinding // active local ssh attach terminal per remote pane
+	attachRemote    map[terminal.ID]remoteKey   // reverse lookup for Peek and terminal exit cleanup
+	remoteStopping  map[remoteKey]bool          // remote panes currently undergoing jun tool stop
+	watched         watchedAgents               // what `jun tool watch` has told
 	watchers        map[chan tool.Event]bool // the watches running, by their queues
 	agentViews      map[layout.ViewID]*agentsViewState
 	lastTerminal    terminal.ID                       // the session of the terminal last focused
@@ -139,7 +145,9 @@ func newApp(runtimeDir string) *app {
 	a := &app{state: layout.New(), theme: theme.UI(theme.Default, nil), scroll: map[layout.ViewID]*ui.ScrollState{},
 		runtimeDir: runtimeDir,
 		terminals:  terminal.NewStore(runtimeDir), bindings: map[layout.ViewID]terminal.ID{}, terminalErrors: map[layout.ViewID]error{},
-		agents: map[terminal.ID]agentInfo{}, heldSends: map[terminal.ID][]string{}, stopping: map[terminal.ID]bool{}, watchers: map[chan tool.Event]bool{}, loops: map[terminal.ID]loop{}, loopStates: map[terminal.ID]loopState{}, leads: map[terminal.ID]terminal.ID{}, names: map[terminal.ID]string{}, timers: map[terminal.ID]agentTimer{}, ttys: map[terminal.ID]string{}, viewSizes: map[terminal.ID]ui.Rect{},
+		agents: map[terminal.ID]agentInfo{}, heldSends: map[terminal.ID][]string{}, stopping: map[terminal.ID]bool{},
+		remoteAttach: map[remoteKey]attachBinding{}, attachRemote: map[terminal.ID]remoteKey{}, remoteStopping: map[remoteKey]bool{},
+		watchers: map[chan tool.Event]bool{}, loops: map[terminal.ID]loop{}, loopStates: map[terminal.ID]loopState{}, leads: map[terminal.ID]terminal.ID{}, names: map[terminal.ID]string{}, timers: map[terminal.ID]agentTimer{}, ttys: map[terminal.ID]string{}, viewSizes: map[terminal.ID]ui.Rect{},
 		agentViews: map[layout.ViewID]*agentsViewState{}, repos: map[string]*repoState{}, trees: map[layout.ViewID]*filesViewState{},
 		fileViews: map[layout.ViewID]*fileViewState{}, previewTabs: map[layout.RegionID]layout.ViewID{},
 		sessionLists: map[string]*sessionList{}, sessionViews: map[layout.ViewID]*sessionsViewState{},
@@ -206,6 +214,7 @@ func Run() error {
 		a.window.OnClosed(func() {
 			close(stopAgents)
 			a.stopTools()
+			a.stopRemotes()
 			a.closeTerminals()
 		})
 		a.window.OnBlur(a.saveInBackground)
@@ -216,6 +225,7 @@ func Run() error {
 			a.restoreLoops(path)
 		}
 		a.startAgentPoller(stopAgents)
+		a.startRemotes()
 		a.startRoleRestore(stopAgents)
 		a.focusCurrentPerspective()
 		a.window.Invalidate()

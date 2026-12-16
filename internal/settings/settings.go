@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"unicode"
 
 	"gopkg.in/yaml.v3"
 )
@@ -37,6 +38,15 @@ type Settings struct {
 		// Default (nil) is true.
 		AutoRestore *bool `yaml:"autoRestore,omitempty"`
 	} `yaml:"roles,omitempty"`
+	// Remotes are remote machines running herdr whose agents Jun shows in Agents.
+	Remotes []Remote `yaml:"remotes,omitempty"`
+}
+
+// Remote is a remote machine running herdr, reached over SSH.
+type Remote struct {
+	Name   string `yaml:"name"`             // short machine label, [a-zA-Z0-9._-], <=24 bytes
+	SSH    string `yaml:"ssh"`              // ssh target (config alias or user@host)
+	Socket string `yaml:"socket,omitempty"` // optional absolute path to remote herdr.sock
 }
 
 // RolesAutoRestore reports whether Jun automatically restores open roles on
@@ -108,6 +118,10 @@ const Template = `# Jun settings. Saved changes apply at once.
 #                              # its sessions resume with it
 # roles:
 #   autoRestore: true   # restore open roles on startup; false to skip
+# remotes:              # remote machines running herdr (read on startup)
+#   - name: air         # short label shown in Agents
+#     ssh: newmac       # ssh target (~/.ssh/config alias or user@host)
+#     # socket: /Users/you/.config/herdr/herdr.sock
 `
 
 // Path is the settings file: JUN_SETTINGS_PATH, else
@@ -165,7 +179,48 @@ func Parse(data []byte) (Settings, error) {
 		}
 		s.Claude.ConfigDirs[i].Path = expanded
 	}
+	if err := checkRemotes(s.Remotes); err != nil {
+		return Settings{}, fmt.Errorf("remotes: %w", err)
+	}
 	return s, nil
+}
+
+// MaxRemoteName is the maximum byte length of a remote machine's name.
+const MaxRemoteName = 24
+
+func checkRemotes(remotes []Remote) error {
+	seen := map[string]bool{}
+	for _, r := range remotes {
+		if r.Name == "" || len(r.Name) > MaxRemoteName || !validRemoteName(r.Name) {
+			return fmt.Errorf("name %q must be 1 to %d characters of [a-zA-Z0-9._-]", r.Name, MaxRemoteName)
+		}
+		lower := strings.ToLower(r.Name)
+		if lower == "local" {
+			return fmt.Errorf("name %q is reserved", r.Name)
+		}
+		if seen[lower] {
+			return fmt.Errorf("duplicate name %q", r.Name)
+		}
+		seen[lower] = true
+		if r.SSH == "" || r.SSH != strings.TrimSpace(r.SSH) || strings.ContainsAny(r.SSH, "\r\n") || strings.HasPrefix(r.SSH, "-") {
+			return fmt.Errorf("%s: ssh %q must be a non-empty single-line target not starting with '-'", r.Name, r.SSH)
+		}
+		if r.Socket != "" && (!strings.HasPrefix(r.Socket, "/") || strings.ContainsFunc(r.Socket, unicode.IsControl)) {
+			return fmt.Errorf("%s: socket %q must be an absolute path without control characters", r.Name, r.Socket)
+		}
+	}
+	return nil
+}
+
+func validRemoteName(name string) bool {
+	for i := 0; i < len(name); i++ {
+		c := name[i]
+		ok := (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '.' || c == '_' || c == '-'
+		if !ok {
+			return false
+		}
+	}
+	return true
 }
 
 // expand makes a directory absolute, from ~ or ~/… in the home directory.

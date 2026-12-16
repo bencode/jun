@@ -95,6 +95,10 @@ func (a *app) peekHeading(c *ui.Context, s *terminal.Session) {
 	}
 	if l, isLoop := a.loops[s.ID]; isLoop {
 		a.loopPeekHeading(c, s, l)
+		return
+	}
+	if key, isRemote := a.attachRemote[s.ID]; isRemote {
+		a.remotePeekHeading(c, key)
 	}
 }
 
@@ -142,6 +146,29 @@ func (a *app) loopPeekHeading(c *ui.Context, s *terminal.Session, l loop) {
 			ui.Text(c, l.command).Bold().Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
 			ui.Text(c, s.ProjectName+" · loop "+everyLabel(l.every)).FontSize(theme.Caption).TextColor(a.theme.TextMuted).
 				Shrink(0).SingleLine()
+		})
+}
+
+func (a *app) remotePeekHeading(c *ui.Context, key remoteKey) {
+	ag, _, ok := a.remoteAgentByKey(key)
+	name := key.PaneID
+	status := agent.Idle
+	if ok {
+		name = remoteDisplayName(ag)
+		status = ag.Status
+	}
+	a.peekHeadingBar(c, a.theme.SurfaceHover,
+		a.text("Esc → agent", "Esc 发给 Agent"),
+		fmt.Sprintf(a.text("Esc went to the agent · %s closes", "Esc 已发给 Agent · %s 关闭"), closeTabKeys),
+		"",
+		func() {
+			ui.Box(c).Width(8).Height(8).Radius(4).Shrink(0).Background(a.statusColor(status))
+			a.machinePill(c, key.Machine)
+			ui.Text(c, name).Bold().MinWidth(0).SingleLine().Ellipsis("…")
+			if name != key.PaneID {
+				ui.Text(c, key.PaneID).FontSize(theme.Caption).TextColor(a.theme.TextMuted).Shrink(0).SingleLine()
+			}
+			ui.Spacer(c)
 		})
 }
 
