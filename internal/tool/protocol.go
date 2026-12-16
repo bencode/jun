@@ -180,15 +180,22 @@ type Message struct {
 	Replies []Reply     `json:"replies,omitempty"`
 }
 
+// RemoteRef names an agent on a remote herdr machine as <machine>/<pane|name>.
+type RemoteRef struct {
+	Machine string `json:"machine"`
+	Target  string `json:"target"`
+}
+
 type Request struct {
 	Op Op `json:"op"`
 	// Caller is the terminal the caller names as its own, from JUN_TERMINAL.
 	// Jun knows a caller by its processes, and takes this only for one in
 	// none of its terminals, such as a command Codex's shared server runs.
-	Caller   uint64  `json:"caller,omitempty"`
-	Terminal uint64  `json:"terminal,omitempty"` // screen
-	Lines    int     `json:"lines,omitempty"`    // screen, 1 to MaxLines
-	Target   *Target `json:"target,omitempty"`   // open, close, what a message links to
+	Caller   uint64     `json:"caller,omitempty"`
+	Terminal uint64     `json:"terminal,omitempty"` // screen, send, stop
+	Remote   *RemoteRef `json:"remote,omitempty"`   // screen, send, stop on a remote herdr agent
+	Lines    int        `json:"lines,omitempty"`    // screen, 1 to MaxLines
+	Target   *Target    `json:"target,omitempty"`   // open, close, what a message links to
 	// In is the perspective a Diff opens in, of the terminal's project:
 	// selected, or made when there is none.
 	In    string      `json:"in,omitempty"`
@@ -292,8 +299,10 @@ type Event struct {
 }
 
 type Terminal struct {
-	ID      uint64 `json:"id"`
-	Name    string `json:"name,omitempty"` // what agents call it, given with terminals update
+	ID      uint64 `json:"id,omitempty"`      // local terminal id; omitted for remote agents
+	Machine string `json:"machine,omitempty"` // remote herdr machine name; omitted for local terminals
+	Pane    string `json:"pane,omitempty"`    // remote herdr pane_id; omitted for local terminals
+	Name    string `json:"name,omitempty"`    // what agents call it, given with terminals update
 	Project string `json:"project"`
 	Dir     string `json:"dir"`
 	Title   string `json:"title"`

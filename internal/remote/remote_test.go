@@ -25,6 +25,8 @@ type fakeHerdr struct {
 	mu           sync.Mutex
 	agents       map[string]wireAgent
 	panes        map[string]wireAgent // includes bare shell panes (agent == "")
+	getAgentErr  bool                 // when true, agent.get returns internal_error
+	getAgentHits int
 	readText     string
 	lastRead     map[string]any
 	lastPrompt   map[string]any
@@ -150,8 +152,14 @@ func (f *fakeHerdr) handleConn(conn net.Conn) {
 		}
 		_ = json.Unmarshal(req.Params, &p)
 		f.mu.Lock()
+		f.getAgentHits++
+		fail := f.getAgentErr
 		ag, ok := f.agents[p.Target]
 		f.mu.Unlock()
+		if fail {
+			writeResp(map[string]any{"id": req.ID, "error": map[string]any{"code": "internal_error", "message": "boom"}})
+			return
+		}
 		if !ok {
 			writeResp(map[string]any{"id": req.ID, "error": map[string]any{"code": "agent_not_found", "message": "missing"}})
 			return
@@ -364,42 +372,63 @@ func TestManagerSocketDirPermissionsAndEventSync(t *testing.T) {
 		return len(s.Machines[0].Agents) == 1 && s.Machines[0].Agents[0].Status == agent.Waiting
 	})
 
-	// Status change event omitting "agent" must preserve live agent and update status.
-	srv.emit(map[string]any{
-		"event": "pane.agent_status_changed",
-		"data":  map[string]any{"pane_id": "w1:p1", "agent_status": "working"},
-	})
-	waitFor("partial status_changed updates status without deleting agent", func(s Snapshot) bool {
-		return len(s.Machines[0].Agents) == 1 && s.Machines[0].Agents[0].Status == agent.Working && s.Machines[0].Agents[0].Kind == agent.Agy
-	})
-
-	// Partial pane.updated without pane/agent must NOT delete the live agent.
+	// Title-only pane.updated (title changed) must update title and SKIP GetAgent.
+	srv.mu.Lock()
+	hitsBeforeTitle := srv.getAgentHits
+	srv.mu.Unlock()
 	srv.emit(map[string]any{
 		"event": "pane_updated",
 		"data":  map[string]any{"pane_id": "w1:p1", "title": "  new-title  "},
 	})
-	waitFor("partial pane.updated preserves agent and trims title", func(s Snapshot) bool {
+	waitFor("title-only pane.updated preserves agent and trims title", func(s Snapshot) bool {
 		return len(s.Machines[0].Agents) == 1 && s.Machines[0].Agents[0].Title == "new-title"
 	})
+	srv.mu.Lock()
+	hitsAfterTitle := srv.getAgentHits
+	srv.mu.Unlock()
+	if hitsAfterTitle != hitsBeforeTitle {
+		t.Fatalf("title-only pane.updated unexpectedly called GetAgent (%d -> %d)", hitsBeforeTitle, hitsAfterTitle)
+	}
 
-	// pane.updated with PaneInfo.label (and no name) must NOT overwrite Agent.Name.
+	// pane.updated with PaneInfo.label and unchanged title refreshes Name via GetAgent.
+	srv.mu.Lock()
+	renamed := srv.agents["w1:p1"]
+	renamed.Name = "agy-renamed"
+	renamed.Title = "new-title"
+	srv.agents["w1:p1"] = renamed
+	srv.mu.Unlock()
 	srv.emit(map[string]any{
 		"event": "pane_updated",
-		"data":  map[string]any{"pane": map[string]any{"pane_id": "w1:p1", "agent": "agy", "label": "shell-label", "title": "kept-title"}},
+		"data":  map[string]any{"pane": map[string]any{"pane_id": "w1:p1", "agent": "agy", "label": "shell-label", "title": "new-title"}},
 	})
-	waitFor("pane.updated with label keeps original Agent.Name", func(s Snapshot) bool {
-		return len(s.Machines[0].Agents) == 1 && s.Machines[0].Agents[0].Title == "kept-title" && s.Machines[0].Agents[0].Name == "agy-web"
+	waitFor("pane.updated refreshes renamed Agent.Name via GetAgent", func(s Snapshot) bool {
+		return len(s.Machines[0].Agents) == 1 && s.Machines[0].Agents[0].Name == "agy-renamed"
 	})
 
-	// Agent exits while pane stays open (agent="" in status_changed) -> row removed!
+	// pane.updated when GetAgent errors must keep patched event fields and NOT delete the row.
+	srv.mu.Lock()
+	srv.getAgentErr = true
+	srv.mu.Unlock()
+	srv.emit(map[string]any{
+		"event": "pane_updated",
+		"data":  map[string]any{"pane": map[string]any{"pane_id": "w1:p1", "agent": "agy", "title": "new-title", "agent_status": "working"}},
+	})
+	waitFor("pane.updated keeps patched status when GetAgent fails", func(s Snapshot) bool {
+		return len(s.Machines[0].Agents) == 1 && s.Machines[0].Agents[0].Status == agent.Working && s.Machines[0].Agents[0].Name == "agy-renamed"
+	})
+	srv.mu.Lock()
+	srv.getAgentErr = false
+	srv.mu.Unlock()
+
+	// Status change event omitting "agent" means no agent (herdr skip_serializing_if=Option::is_none) -> row removed!
 	srv.mu.Lock()
 	delete(srv.agents, "w1:p1")
 	srv.mu.Unlock()
 	srv.emit(map[string]any{
 		"event": "pane.agent_status_changed",
-		"data":  map[string]any{"pane_id": "w1:p1", "agent": "", "agent_status": "idle"},
+		"data":  map[string]any{"pane_id": "w1:p1", "agent_status": "idle"},
 	})
-	waitFor("agent removed when exiting to bare shell", func(s Snapshot) bool {
+	waitFor("agent removed when status_changed omits agent", func(s Snapshot) bool {
 		return len(s.Machines[0].Agents) == 0
 	})
 

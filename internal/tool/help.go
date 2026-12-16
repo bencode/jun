@@ -3,14 +3,14 @@ package tool
 const usage = "usage: jun tool help | terminals | watch |\n" +
 	"  terminals update <id> [--name <name>] [--every <every>] [--at <HH:MM>] [--text <text>] [--no-timer]\n" +
 	"    [--lead <id> | --no-lead] |\n" +
-	"  screen <id> [--lines N] | open <target> [--in <perspective>] [--peek] | close <target> | back | forward |\n" +
-	"  send <id|name> <text> | send <id|name> - | message [--title <title>] [--kind <kind>] [--link <resource>] [<text|->] |\n" +
+	"  screen <id|machine/target> [--lines N] | open <target> [--in <perspective>] [--peek] | close <target> | back | forward |\n" +
+	"  send <id|name|machine/target> <text|-> | message [--title <title>] [--kind <kind>] [--link <resource>] [<text|->] |\n" +
 	"  message | message update <id> [--kind <kind>] [--task <id>] [<text|->] | message delete <id> |\n" +
 	"  goal [--all | --state <state>…] [--match <text>] | goal <id> | goal add … <title> | goal update <id> … | goal delete <id> |\n" +
 	"  task [--all | --state <state>…] [--owner <role>] [--project <name>] [--goal <id>] [--match <text>] |\n" +
 	"  task <id> | task add --goal <id> … <title> | task update <id> … | task delete <id> |\n" +
 	"  roles | roles --mine | roles --open | roles --team <name> | roles <name> [--limit <n>] |\n" +
-	"  run [--project <name>] [--dir <path>] [--open] <command…> | stop <id|name> | join <id> | leave |\n" +
+	"  run [--project <name>] [--dir <path>] [--open] <command…> | stop <id|name|machine/target> | join <id> | leave |\n" +
 	"  loop <every> [--dir <path>] <command…> | loop | loop cancel <id>"
 
 const help = `jun tool: ask the Jun that runs this terminal about its terminals, and
@@ -21,8 +21,11 @@ Run it as "$JUN_BIN" tool …, which works whatever PATH says.
   jun tool help
       This text.
   jun tool terminals
-      Jun's running terminals, as a JSON array, by id:
-        id       the terminal's id, for the other commands
+      Jun's running terminals and online remote herdr agents, as a JSON
+      array (local terminals by id, then remote agents by machine and pane):
+        id       the terminal's id, for local commands; absent for remotes
+        machine  the remote machine name (from settings.yaml); absent locally
+        pane     the remote herdr pane_id (e.g. w1:p1); absent locally
         name     what agents call it, when it has one; absent otherwise
         project  the project it belongs to
         dir      its shell's directory
@@ -42,8 +45,8 @@ Run it as "$JUN_BIN" tool …, which works whatever PATH says.
       may change any running one. Prints nothing.
       --name    names it, for the user and agents to call its agent by, in
                 place of any name before; '' drops it. A name is one line
-                of at most 64 bytes, not a number, and no other running
-                terminal's, whatever its case. Jun shows it in Agents,
+                of at most 64 bytes, not a number, without '/', and no other
+                running terminal's, whatever its case. Jun shows it in Agents,
                 beside the terminal's id. send and stop take a name or an
                 id; the other commands take the id. A name is a role: an
                 agent naming its own terminal gives the role its session,
@@ -107,10 +110,12 @@ Run it as "$JUN_BIN" tool …, which works whatever PATH says.
                                     empty for a new agent, to for one gone
       Jun tells idle after it holds for a few seconds, the rest at once.
   jun tool screen <id> [--lines N]
+  jun tool screen <machine>/<pane|name> [--lines N]
       The last N lines of the terminal's text, scrollback included, as
       plain text (default 40, at most 500). A line the terminal wraps is
       one line. Agents' text includes their frames, status bars and input
-      boxes.
+      boxes. For a remote herdr agent, pass <machine>/<pane_id> or
+      <machine>/<name> (e.g. air/w1:p1).
 
 Changing what Jun shows, for the user to see something:
   jun tool open <target>
@@ -147,21 +152,22 @@ Changing what Jun shows, for the user to see something:
   nothing, or what it leaves pending.
 
 Sending:
-  jun tool send <id|name> <text>
-  jun tool send <id|name> -
+  jun tool send <id|name|machine/target> <text>
+  jun tool send <id|name|machine/target> -
       Submits the text to the agent in the terminal, as pasted then
       Enter: line breaks stay in one message. The first argument is a
-      terminal id or a running terminal's name, whatever its case: use
-      the name for a named agent, since terminal ids change across
-      restarts, and the id only when it has no name. Refused when no
-      running terminal has that name. With -, the text is
-      standard input. Line breaks at its end go; at most 1 MiB. Any agent
-      takes it, whatever it is doing, the caller's own too; a terminal
-      running no agent does not. Prints nothing once the agent works,
-      else "sent, not started yet" after 5 seconds. While the user has
-      typed in the agent's input and not submitted it, Jun holds the
-      text, after any held before, and submits it once the input is
-      empty; it prints "held: ..." at once.
+      terminal id, a running terminal's name (whatever its case), or
+      <machine>/<pane_id|name> for a remote herdr agent: use the name for
+      a named local agent, since terminal ids change across restarts, and
+      the id only when it has no name. Refused when no running terminal
+      has that name. With -, the text is standard input. Line breaks at
+      its end go; at most 1 MiB. Any agent takes it, whatever it is doing,
+      the caller's own too; a terminal running no agent does not. Prints
+      nothing once the agent works, else "sent, not started yet" after 5
+      seconds. While the user has typed in a local agent's input and not
+      submitted it, Jun holds the text, after any held before, and submits
+      it once the input is empty; it prints "held: ..." at once. For a
+      remote agent with text in its input, send refuses with an error.
   jun tool message [--title <title>] [--kind <kind>] [--link <resource>] [--task <id>] <text>
   jun tool message [--title <title>] [--kind <kind>] [--link <resource>] [--task <id>] -
       Shows the text to the user, in Messages in Global, without
@@ -275,17 +281,18 @@ project, with no tab unless asked for:
       in its directory unless --dir says otherwise. --open shows it in a
       tab, focused, as open does, for the terminal the user is with only.
       Run by an agent, the terminal has that agent as its lead.
-  jun tool stop <id|name>
+  jun tool stop <id|name|machine/target>
       Ends a terminal cleanly (paired with run, unlike close terminal:
-      which only closes its tab). For an idle agent, sends its exit
-      command (/exit for Claude Code and agy, /quit for Codex and Pi) so
-      its session is saved and its role goes offline, waits up to 8s for
-      the agent to exit, then ends the shell leaving no empty terminal.
-      Never force-kills an agent: if it does not exit in time, reports an
-      error and leaves the terminal open. Refused for your own agent, a
-      working or waiting agent, one with text in its input or held
-      messages, or a loop (use loop cancel). Ends a plain shell directly.
-      Prints nothing.
+      which only closes its tab). For an idle agent (local or remote
+      <machine>/<pane_id|name>), sends its exit command (/exit for Claude
+      Code and agy, /quit for Codex and Pi) so its session is saved and,
+      locally, its role goes offline, waits up to 8s for the agent to
+      exit, then ends the shell or closes the remote pane. Never
+      force-kills an agent: if it does not exit in time, reports an error
+      and leaves the terminal open. Refused for your own agent, a working
+      or waiting agent, one with text in its input or held messages, or a
+      loop (use loop cancel). Ends a plain local shell directly. Prints
+      nothing.
   jun tool loop <every> [--dir <path>] <command…>
       Runs the command again and again in a terminal of its own, every
       interval (90s, 5m, 1h: at least 1m) after a run ends, with

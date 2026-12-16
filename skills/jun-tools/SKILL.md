@@ -40,15 +40,15 @@ When a command fails, its error says what to do next: follow it.
 
 | Command | Does |
 |---|---|
-| `terminals` | Jun's terminals as JSON: `id`, `name`, `project`, `dir`, `title`, `agent` (`claude`, `codex`, `pi`, `agy`), `status`, `self`, `lead`, `timer` |
+| `terminals` | Jun's local terminals and online remote `herdr` agents as JSON: `id` (local), `machine` & `pane` (remote), `name`, `project`, `dir`, `title`, `agent` (`claude`, `codex`, `pi`, `agy`), `status`, `self`, `lead`, `timer` |
 | `terminals update <id> --name <name>` | Names that terminal, for the user and agents to call it by; `--name ''` drops the name. Naming your own terminal gives the role of that name your session |
 | `terminals update <id> --lead <id>` / `… --no-lead` | Makes the agent in the second terminal that terminal's lead, as `join` does for you / drops its lead, as `leave` does |
 | `roles` / `roles --mine` / `roles <name> [--limit <n>]` | The roles as JSON: `name`, `lead`, `open`, `terminal`, `count`, `last` / the role of your session / that role with its latest `sessions`, 20 unless `--limit` says |
 | `roles --team <name>` / `roles --open` | That role, then the roles reporting to it / the open roles no running terminal has, leads first |
 | `terminals update <id> --every <every> \| --at <HH:MM> [--text <text>]` / `… --no-timer` | Sets that terminal's timer, which signals its agent on a schedule, or drops it |
 | `watch` | Runs until Jun quits: agents' status as it changes, a JSON line each with `id`, `project`, `agent`, `title`, `lead`, `from`, `to` |
-| `screen <id> [--lines N]` | The last N lines of a terminal's text, scrollback included (default 40, at most 500) |
-| `send <id\|name> <text>` / `send <id\|name> -` | Submits the text to the agent in that terminal (by running name, case-insensitive, or by id), as pasted then Enter; `-` reads standard input |
+| `screen <id\|machine/target> [--lines N]` | The last N lines of a terminal's or remote agent's text, scrollback included (default 40, at most 500) |
+| `send <id\|name\|machine/target> <text>` / `… -` | Submits the text to the agent (by local running name, local id, or remote `<machine>/<pane\|name>`), as pasted then Enter; `-` reads standard input |
 | `open terminal:<id> [--peek]` | Shows that terminal to the user: its tab, or the peek drawer |
 | `open diff:<id> [--in <perspective>]` | Opens the changes of the branch that terminal is on |
 | `open file:<path>` | Opens the file in a tab, read-only, wherever it is; opened again, reads it again |
@@ -67,7 +67,7 @@ When a command fails, its error says what to do next: follow it.
 | `task add --goal <id> [--owner <role>] [--project <name>] [--priority P0\|P1\|P2] [--outcome <o>] [--link <resource>] [--text <text>\|-] <title>` | Adds a task to a goal; prints its id |
 | `task update <id> [--state todo\|doing\|done\|dropped] [--priority P0\|P1\|P2] [--owner <role>] [--goal <id>] […] [--rank <n>]` / `task delete <id>` | Changes a task / takes out one still to do |
 | `run [--project <name>] [--dir <path>] [--open] <command…>` | Starts a terminal running the command, in your project or the one named; prints its id |
-| `stop <id\|name>` | Gracefully exits an idle agent (saving its session), then ends the terminal (by running name, case-insensitive, or by id) |
+| `stop <id\|name\|machine/target>` | Gracefully exits an idle agent (local or remote `<machine>/<pane\|name>`), then ends the terminal or closes the remote pane |
 | `join <id>` / `leave` | Makes the agent in that terminal your lead / drops your lead |
 | `loop <every> [--dir <path>] <command…>` | Runs the command every interval (at least `1m`) in a terminal of its own; prints the loop's id |
 | `loop` / `loop cancel <id>` | Lists the loops as JSON / ends one |
@@ -106,7 +106,7 @@ Ids are terminal ids, the same for every command. They last while Jun runs. Goal
 "$JUN_BIN" tool terminals update "$JUN_TERMINAL" --name Euler
 ```
 
-A name is one line of at most 64 bytes, not a number, and no other running terminal's, whatever its case. Renamed, your session moves to the new role; `--name ''` takes it out. A role with no session left goes. When you end, your terminal gives the name up, for your session to take it back when resumed.
+A name is one line of at most 64 bytes, not a number, without `/`, and no other running terminal's, whatever its case. Renamed, your session moves to the new role; `--name ''` takes it out. A role with no session left goes. When you end, your terminal gives the name up, for your session to take it back when resumed.
 
 Your role keeps its lead: `join` makes the role of the terminal you join your role's lead, and `leave` drops it. A role is `open` from when you name yourself until you end; one still open after Jun quit was at work then.
 
@@ -144,17 +144,18 @@ until [ -n "$("$JUN_BIN" tool terminals | jq -r ".[] | select(.id == $id) | .age
 
 A role you start reports to you until you name it, which gives it its role's lead, or none. Codex otherwise runs in its shared background server, whose commands get the variables of the terminal that started it: append `--no-daemon` to a Codex `resume` for its commands to find their own terminal.
 
-**See how it is going.** `screen <id> --lines 80`. The text includes the agent's frames, status bar and input box; its last reply is near the bottom.
+**See how it is going.** `screen <id> --lines 80` (or `screen <machine>/<pane|name> --lines 80` for a remote `herdr` agent). The text includes the agent's frames, status bar and input box; its last reply is near the bottom.
 
-**Hand it work or a message.** Address a named agent by its name (case-insensitive) — terminal ids change across restarts, so use an id only when the terminal has no name. If the name is not running in any terminal, `send` fails without sending.
+**Hand it work or a message.** Address a named local agent by its name (case-insensitive) — terminal ids change across restarts, so use an id only when the terminal has no name. Address an online remote `herdr` agent as `<machine>/<pane_id>` or `<machine>/<name>` (e.g. `air/w1:p1`). If the name is not running (or matches multiple panes on that remote machine), `send` fails without sending.
 
 ```sh
 "$JUN_BIN" tool send Euler 'Run the tests and fix what fails, then summarize the changes.'
 printf '%s\n' "$long_message" | "$JUN_BIN" tool send Euler -
+"$JUN_BIN" tool send air/w1:p1 'Summarize the current branch.'
 ```
 
 - `send` prints nothing once the agent works, or `sent, not started yet` if it has not in 5 seconds: check its `screen`.
-- `held: …` means the user is typing in that agent's input: Jun submits the text once they submit or clear theirs. Do not send it again.
+- Locally, `held: …` means the user is typing in that agent's input: Jun submits the text once they submit or clear theirs. Do not send it again. On a remote `herdr` agent with text in its input, `send` refuses immediately with an error instead of holding.
 - Line breaks stay in one message. Use `-` for long or multi-line text.
 - Afterwards, check `terminals` for its status, then `screen` for its answer. Trust what the screen shows over what the agent says it did.
 
@@ -229,16 +230,17 @@ Who creates goals and tasks, and who ends them, is in `jun-workflow`.
 
 The new terminal belongs to your project, or the one named, and has no tab: follow it with `screen <id>`, or pass `--open` to show it to the user.
 
-**Stop an agent or terminal.** `stop <id|name>` pairs with `run` and ends the terminal cleanly (unlike `close terminal:<id>`, which only hides the tab while the shell and agent keep running):
+**Stop an agent or terminal.** `stop <id|name|machine/target>` pairs with `run` and ends the terminal cleanly (unlike `close terminal:<id>`, which only hides the tab while the shell and agent keep running):
 
 ```sh
 "$JUN_BIN" tool stop Euler
 "$JUN_BIN" tool stop 14
+"$JUN_BIN" tool stop air/w1:p1
 ```
 
-- For an `idle` agent, Jun sends its exit command (`/exit` for Claude Code and `agy`, `/quit` for Codex and Pi) so its session is saved and its role goes offline, waits up to 8 seconds for the agent to exit, then ends the shell leaving no empty terminal.
+- For an `idle` agent (local or remote `<machine>/<pane_id|name>`), Jun sends its exit command (`/exit` for Claude Code and `agy`, `/quit` for Codex and Pi) so its session is saved (and locally its role goes offline), waits up to 8 seconds for the agent to exit, then ends the local shell or closes the remote pane leaving no empty shell.
 - It never force-kills an agent: if the agent does not exit in time, `stop` fails with status 1 and leaves the terminal open to inspect with `screen`.
-- Refused when the agent is `working` or `waiting`, has a user draft in its input or held messages waiting to be sent, or when the terminal is a loop (use `loop cancel <id>`). Ends a plain shell directly.
+- Refused when the agent is `working` or `waiting`, has a user draft in its input or held messages waiting to be sent, or when the terminal is a loop (use `loop cancel <id>`). Ends a plain local shell directly.
 
 **Lead other agents.** The agents you start with `run` have you as their `lead`; in Agents, Jun lists them under you. Follow just yours:
 
@@ -297,7 +299,7 @@ fi'
 - **Loops cost.** Each run that sends wakes an agent and spends its tokens. Send only what needs an agent's judgement, choose the interval for the task, and cancel loops you no longer need: they last until cancelled or Jun quits.
 - **Only agents take `send`.** A terminal running no agent refuses it, since the text would run as a command.
 - **`send` does not look.** It pastes and presses Enter whatever the agent shows: on a `waiting` question, that Enter can answer it. Read the `screen` before you send, and have a scheduled send check the status.
-- **Drafts.** While the user has text in the agent's input box, Jun holds what you send, prints `held: …`, and submits it once the input is empty. Do not send it again.
+- **Drafts.** While the user has text in a local agent's input box, Jun holds what you send, prints `held: …`, and submits it once the input is empty. Do not send it again. On a remote `herdr` agent with text in its input, `send` refuses immediately with status 1 instead of holding.
 - **Questions are the user's.** A `waiting` agent asks the user; do not answer its permissions or choices with `send`. Tell the user with `message --kind ask --link terminal:<id>`: a click peeks it.
 - **A file shown outside the project does not follow its changes.** After writing to it, `open file:` again.
 - **Changing what the user sees.** `open` (except `file:<path>`, which opens in your region without moving focus when the user is elsewhere), `close`, `back`, `forward` and `run --open` work only for the terminal the user is with (shown in the peek drawer, or last focused), and not while a Jun dialog is open. Otherwise they are refused: tell the user what you would show.

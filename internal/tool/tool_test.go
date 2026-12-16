@@ -2,6 +2,7 @@ package tool
 
 import (
 	"bytes"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -70,3 +71,48 @@ func TestTail(t *testing.T) {
 }
 
 func ptr[T any](v T) *T { return &v }
+
+func TestRemoteRefParsingAndTerminalJSON(t *testing.T) {
+	req, err := parse([]string{"screen", "air/w1:p1", "--lines", "20"}, strings.NewReader(""))
+	if err != nil || req.Op != OpScreen || req.Terminal != 0 || req.Lines != 20 || req.Remote == nil || req.Remote.Machine != "air" || req.Remote.Target != "w1:p1" {
+		t.Fatalf("parse remote screen = %+v, %v", req, err)
+	}
+	req, err = parse([]string{"send", "air/agy-term-web", "hello"}, strings.NewReader(""))
+	if err != nil || req.Op != OpSend || req.Terminal != 0 || req.Name != nil || req.Text != "hello" || req.Remote == nil || req.Remote.Machine != "air" || req.Remote.Target != "agy-term-web" {
+		t.Fatalf("parse remote send = %+v, %v", req, err)
+	}
+	req, err = parse([]string{"stop", "air/w1:p1"}, strings.NewReader(""))
+	if err != nil || req.Op != OpStop || req.Terminal != 0 || req.Name != nil || req.Remote == nil || req.Remote.Machine != "air" || req.Remote.Target != "w1:p1" {
+		t.Fatalf("parse remote stop = %+v, %v", req, err)
+	}
+
+	for _, args := range [][]string{
+		{"screen", "/w1:p1"},
+		{"screen", "air/"},
+		{"send", "air/", "hi"},
+		{"send", "a b/w1:p1", "hi"},
+		{"stop", "air/a\nb"},
+	} {
+		if _, err := parse(args, strings.NewReader("")); err == nil {
+			t.Fatalf("expected parse error for %q, got nil", args)
+		}
+	}
+	if err := CheckName("air/w1:p1"); err == nil {
+		t.Fatal("CheckName accepted '/'")
+	}
+
+	localJSON, err := json.Marshal(Terminal{ID: 7, Project: "jun", Dir: "/jun", Title: "t", Self: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(localJSON), `"id":7`) || strings.Contains(string(localJSON), `"machine"`) || strings.Contains(string(localJSON), `"pane"`) {
+		t.Fatalf("unexpected local Terminal JSON: %s", localJSON)
+	}
+	remoteJSON, err := json.Marshal(Terminal{Machine: "air", Pane: "w1:p1", Name: "agy-web", Dir: "/web", Title: "web", Agent: "agy", Status: "idle"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(remoteJSON), `"id"`) || !strings.Contains(string(remoteJSON), `"machine":"air"`) || !strings.Contains(string(remoteJSON), `"pane":"w1:p1"`) {
+		t.Fatalf("unexpected remote Terminal JSON: %s", remoteJSON)
+	}
+}
