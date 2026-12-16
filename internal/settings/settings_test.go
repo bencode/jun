@@ -80,3 +80,39 @@ func TestSetChangesOnlyItsKeyAndKeepsComments(t *testing.T) {
 		}
 	}
 }
+
+func TestParseRemotes(t *testing.T) {
+	s, err := Parse([]byte("remotes:\n  - name: air\n    ssh: newmac\n  - name: mini_1.dev-box\n    ssh: bencode@100.90.76.30\n    socket: /Users/bencode/.config/herdr/herdr.sock\n"))
+	if err != nil {
+		t.Fatalf("valid remotes failed: %v", err)
+	}
+	want := []Remote{
+		{Name: "air", SSH: "newmac"},
+		{Name: "mini_1.dev-box", SSH: "bencode@100.90.76.30", Socket: "/Users/bencode/.config/herdr/herdr.sock"},
+	}
+	if !slices.Equal(s.Remotes, want) {
+		t.Fatalf("got %+v, want %+v", s.Remotes, want)
+	}
+
+	for _, bad := range []string{
+		"remotes:\n  - name: \"\"\n    ssh: newmac\n",
+		"remotes:\n  - name: a/b\n    ssh: newmac\n",
+		"remotes:\n  - name: \"a b\"\n    ssh: newmac\n",
+		"remotes:\n  - name: a:b\n    ssh: newmac\n",
+		"remotes:\n  - name: " + strings.Repeat("a", MaxRemoteName+1) + "\n    ssh: newmac\n",
+		"remotes:\n  - name: Local\n    ssh: newmac\n",
+		"remotes:\n  - name: air\n    ssh: newmac\n  - name: AIR\n    ssh: other\n",
+		"remotes:\n  - name: air\n    ssh: \"\"\n",
+		"remotes:\n  - name: air\n    ssh: \"-oProxyCommand=bad\"\n",
+		"remotes:\n  - name: air\n    ssh: \" -oBad\"\n",
+		"remotes:\n  - name: air\n    ssh: \"a\\nb\"\n",
+		"remotes:\n  - name: air\n    ssh: newmac\n    socket: relative/herdr.sock\n",
+		"remotes:\n  - name: air\n    ssh: newmac\n    socket: \"~/.config/herdr/herdr.sock\"\n",
+		"remotes:\n  - name: air\n    ssh: newmac\n    socket: \"/tmp/a\\nb.sock\"\n",
+		"remotes:\n  - name: air\n    ssh: newmac\n    unknown: true\n",
+	} {
+		if _, err := Parse([]byte(bad)); err == nil {
+			t.Fatalf("expected error for %q, got nil", bad)
+		}
+	}
+}

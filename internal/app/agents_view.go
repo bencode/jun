@@ -9,10 +9,18 @@ import (
 	"github.com/bencode/jun/internal/agent"
 	"github.com/bencode/jun/internal/goals"
 	"github.com/bencode/jun/internal/layout"
+	"github.com/bencode/jun/internal/remote"
 	"github.com/bencode/jun/internal/terminal"
 	"github.com/bencode/jun/internal/theme"
 	"github.com/egoist/mygo/ui"
 )
+
+// agentRowItem is one row in the Agents view: either a local terminal session
+// (Session != nil) or a remote herdr agent (Remote != nil).
+type agentRowItem struct {
+	Session *terminal.Session
+	Remote  *remote.Agent
+}
 
 // agentsViewState is what an Agents view keeps between frames.
 type agentsViewState struct {
@@ -31,16 +39,19 @@ func (a *app) agentsState(view layout.ViewID) *agentsViewState {
 }
 
 func (a *app) agentsView(c *ui.Context, v *layout.View) {
-	groups := a.agentGroups()
-	sessions := slices.Concat(groups...)
+	groups := a.agentDisplayGroups()
+	items := slices.Concat(groups...)
 	ui.Column(c.Key(v.ID)).Fill().Gap(8).Padding(12).Children(func() {
 		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Start).Children(func() {
-			a.agentCounts(c, sessions)
+			a.agentCounts(c, items)
 		})
+		if len(a.remoteSnap.Machines) > 0 {
+			a.remoteStatusBar(c)
+		}
 		if st := a.roleRestore; st != nil {
 			ui.Text(c, a.roleRestoreStatus(st)).FontSize(theme.Caption).TextColor(a.theme.TextMuted).SingleLine()
 		}
-		if len(sessions) == 0 {
+		if len(items) == 0 {
 			ui.Column(c).Grow(1).FillWidth().AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 				ui.Text(c, a.text("No agents running", "没有正在运行的 agent")).Bold()
 				ui.Text(c, a.text("Start claude, codex, pi or agy in a terminal to see it here.", "在终端里启动 claude、codex、pi 或 agy，就会显示在这里。")).
@@ -56,12 +67,116 @@ func (a *app) agentsView(c *ui.Context, v *layout.View) {
 			c.Invalidate()
 		}
 		// A newly current agent is scrolled into view, once.
-		follow := st.followed != a.lastTerminal &&
-			slices.ContainsFunc(sessions, func(s *terminal.Session) bool { return s.ID == a.lastTerminal })
+		follow := a.lastTerminal != 0 && st.followed != a.lastTerminal &&
+			slices.ContainsFunc(items, func(it agentRowItem) bool { return a.itemLocalID(it) == a.lastTerminal })
 		if follow {
 			st.followed = a.lastTerminal
 		}
 		area.Children(func() { a.agentList(c, st, groups, room.H, follow) })
+	})
+}
+
+func (a *app) agentDisplayGroups() [][]agentRowItem {
+	localGroups := a.agentGroups()
+	groups := make([][]agentRowItem, 0, len(localGroups))
+	for _, g := range localGroups {
+		rowGroup := make([]agentRowItem, len(g))
+		for i, s := range g {
+			rowGroup[i] = agentRowItem{Session: s}
+		}
+		groups = append(groups, rowGroup)
+	}
+	for _, m := range a.remoteSnap.Machines {
+		if m.State != remote.StateConnected {
+			continue
+		}
+		for _, ag := range m.Agents {
+			copyAg := ag
+			groups = append(groups, []agentRowItem{{Remote: &copyAg}})
+		}
+	}
+	slices.SortStableFunc(groups, func(x, y []agentRowItem) int {
+		if c := cmp.Compare(statusOrder[a.itemGroupUrgency(x)], statusOrder[a.itemGroupUrgency(y)]); c != 0 {
+			return c
+		}
+		xr, yr := x[0].Remote != nil, y[0].Remote != nil
+		if xr != yr {
+			if xr {
+				return 1
+			}
+			return -1
+		}
+		if xr {
+			return cmp.Or(
+				cmp.Compare(x[0].Remote.Machine, y[0].Remote.Machine),
+				cmp.Compare(x[0].Remote.PaneID, y[0].Remote.PaneID),
+			)
+		}
+		return 0
+	})
+	return groups
+}
+
+func (a *app) itemStatus(it agentRowItem) agent.Status {
+	if it.Remote != nil {
+		return it.Remote.Status
+	}
+	return a.agents[it.Session.ID].Status
+}
+
+func (a *app) itemLocalID(it agentRowItem) terminal.ID {
+	if it.Remote != nil {
+		return a.remoteAttach[remoteKey{Machine: it.Remote.Machine, PaneID: it.Remote.PaneID}].LocalID
+	}
+	return it.Session.ID
+}
+
+func (a *app) itemGroupUrgency(group []agentRowItem) agent.Status {
+	best := a.itemStatus(group[0])
+	for _, it := range group[1:] {
+		if st := a.itemStatus(it); statusOrder[st] < statusOrder[best] {
+			best = st
+		}
+	}
+	return best
+}
+
+// remoteStatusBar renders a single read-only line summarizing each configured
+// remote machine's connection state and online agent count.
+func (a *app) remoteStatusBar(c *ui.Context) {
+	ui.Row(c).FillWidth().Gap(10).Wrap().AlignItems(ui.Center).Children(func() {
+		for i, m := range a.remoteSnap.Machines {
+			if i > 0 {
+				ui.Text(c, "·").FontSize(theme.Caption).TextColor(a.theme.TextMuted)
+			}
+			var dot ui.Color
+			var label string
+			var tip string
+			switch m.State {
+			case remote.StateConnected:
+				dot = a.theme.Accent
+				label = fmt.Sprintf("%s %d", m.Config.Name, len(m.Agents))
+			case remote.StateConnecting:
+				dot = a.theme.TextMuted
+				label = fmt.Sprintf("%s %s", m.Config.Name, a.text("connecting…", "连接中…"))
+			default:
+				dot = a.theme.Warning
+				label = fmt.Sprintf("%s %s", m.Config.Name, a.text("offline", "离线"))
+				tip = m.LastError
+			}
+			item := ui.Row(c.Key("remote-status-" + m.Config.Name)).Gap(5).AlignItems(ui.Center).Children(func() {
+				box := ui.Box(c).Width(6).Height(6).Radius(3).Shrink(0)
+				if m.State == remote.StateOffline {
+					box.Border(1, dot)
+				} else {
+					box.Background(dot)
+				}
+				ui.Text(c, label).FontSize(theme.Caption).TextColor(a.theme.TextMuted).SingleLine()
+			})
+			if tip != "" {
+				item.Tooltip(tip)
+			}
+		}
 	})
 }
 
@@ -72,10 +187,10 @@ const memberIndent float32 = 18
 // their most urgent agent, in compact rows when rows would not fit, and
 // with the idle ones folded under their heading when compact rows would
 // not either. A heading counts the agents in its status, then all under it.
-func (a *app) agentList(c *ui.Context, st *agentsViewState, groups [][]*terminal.Session, height float32, follow bool) {
-	var sections [][][]*terminal.Session
+func (a *app) agentList(c *ui.Context, st *agentsViewState, groups [][]agentRowItem, height float32, follow bool) {
+	var sections [][][]agentRowItem
 	for i, group := range groups {
-		if i == 0 || a.urgency(group) != a.urgency(groups[i-1]) {
+		if i == 0 || a.itemGroupUrgency(group) != a.itemGroupUrgency(groups[i-1]) {
 			sections = append(sections, nil)
 		}
 		sections[len(sections)-1] = append(sections[len(sections)-1], group)
@@ -84,7 +199,7 @@ func (a *app) agentList(c *ui.Context, st *agentsViewState, groups [][]*terminal
 	ui.Scroll(c).Fill().Children(func() {
 		ui.Column(c).FillWidth().Gap(rowGap).Children(func() {
 			for _, section := range sections {
-				status := a.urgency(section[0])
+				status := a.itemGroupUrgency(section[0])
 				heading := a.sectionHeading(slices.Concat(section...), status)
 				if status == agent.Idle && foldIdle && !st.idleOpen {
 					ui.ButtonBase(c).FillWidth().Height(groupHeight).Padding(0, 10).Radius(4).Justify(ui.Start).Children(func() {
@@ -96,9 +211,13 @@ func (a *app) agentList(c *ui.Context, st *agentsViewState, groups [][]*terminal
 					ui.Text(c, heading).FontSize(theme.Caption).TextColor(a.theme.TextMuted)
 				})
 				for _, group := range section {
-					for i, s := range group {
-						row := a.groupRow(c, s, compact, group[0].ID, i, len(group))
-						if follow && s.ID == a.lastTerminal {
+					var groupLead terminal.ID
+					if group[0].Session != nil {
+						groupLead = group[0].Session.ID
+					}
+					for i, it := range group {
+						row := a.groupRow(c, it, compact, groupLead, i, len(group))
+						if follow && a.lastTerminal != 0 && a.itemLocalID(it) == a.lastTerminal {
 							row.ScrollIntoView()
 						}
 					}
@@ -110,22 +229,26 @@ func (a *app) agentList(c *ui.Context, st *agentsViewState, groups [][]*terminal
 
 // sectionHeading names the status of a section and counts its agents in
 // that status, then, when others come with them in their groups, all.
-func (a *app) sectionHeading(sessions []*terminal.Session, status agent.Status) string {
+func (a *app) sectionHeading(items []agentRowItem, status agent.Status) string {
 	n := 0
-	for _, s := range sessions {
-		if a.agents[s.ID].Status == status {
+	for _, it := range items {
+		if a.itemStatus(it) == status {
 			n++
 		}
 	}
-	if n == len(sessions) {
+	if n == len(items) {
 		return fmt.Sprintf("%s %d", a.statusName(status), n)
 	}
-	return fmt.Sprintf("%s %d · %d", a.statusName(status), n, len(sessions))
+	return fmt.Sprintf("%s %d · %d", a.statusName(status), n, len(items))
 }
 
 // groupRow shows the agent at index i of its group: the lead as any row,
 // the others set in under it, with a line from it.
-func (a *app) groupRow(c *ui.Context, s *terminal.Session, compact bool, groupLead terminal.ID, i, n int) ui.Element {
+func (a *app) groupRow(c *ui.Context, it agentRowItem, compact bool, groupLead terminal.ID, i, n int) ui.Element {
+	if it.Remote != nil {
+		return a.remoteAgentRow(c, *it.Remote, compact)
+	}
+	s := it.Session
 	if i == 0 {
 		return a.agentRow(c, s, compact, groupLead)
 	}
@@ -148,17 +271,99 @@ func (a *app) groupRow(c *ui.Context, s *terminal.Session, compact bool, groupLe
 	return row
 }
 
-func (a *app) agentCounts(c *ui.Context, sessions []*terminal.Session) {
+func (a *app) agentCounts(c *ui.Context, items []agentRowItem) {
 	counts := map[agent.Status]int{}
-	for _, s := range sessions {
-		counts[a.agents[s.ID].Status]++
+	for _, it := range items {
+		counts[a.itemStatus(it)]++
 	}
 	ui.Row(c).Grow(1).MinWidth(0).Gap(6).Wrap().Children(func() {
-		a.countChip(c, a.text("All", "全部"), len(sessions), nil)
+		a.countChip(c, a.text("All", "全部"), len(items), nil)
 		for _, status := range []agent.Status{agent.Waiting, agent.Working, agent.Idle} {
 			color := a.statusColor(status)
 			a.countChip(c, a.statusName(status), counts[status], &color)
 		}
+	})
+}
+
+func (a *app) remoteAgentRow(c *ui.Context, ag remote.Agent, compact bool) ui.Element {
+	key := remoteKey{Machine: ag.Machine, PaneID: ag.PaneID}
+	localID := a.remoteAttach[key].LocalID
+	height := rowHeight
+	if compact {
+		height = compactRowHeight
+	}
+	detail := remoteDetail(ag)
+	tooltip := detail
+	if ag.RawStatus == "unknown" {
+		tooltip += " · status: unknown"
+	}
+	row := ui.ButtonBase(c.Key(key)).FillWidth().Height(height).Padding(0, 10).Gap(10).Radius(6).
+		Label(fmt.Sprintf("%s, %s, %s", remoteDisplayName(ag), a.statusName(ag.Status), detail)).Children(func() {
+		if compact {
+			a.remoteCompactHeading(c, ag)
+		} else {
+			a.remoteFullHeading(c, ag, localID, detail)
+		}
+		if localID != 0 && localID == a.lastTerminal {
+			ui.Box(c).Absolute().Left(0).Top((height - 16) / 2).Width(2).Height(16).Radius(1).Background(a.theme.Accent)
+		}
+	})
+	if compact || ag.RawStatus == "unknown" {
+		row.Tooltip(tooltip)
+	}
+	if ag.Status == agent.Waiting {
+		row.Background(a.statusColor(agent.Waiting).Alpha(0.14))
+	}
+	if localID != 0 && localID == a.peek.id {
+		row.Border(2, a.theme.Accent)
+	}
+	row.OnClick(func() {
+		if row.ClickModifiers()&clickMod != 0 {
+			a.revealRemote(key)
+		} else {
+			a.peekRemote(key)
+		}
+	})
+	return row
+}
+
+func (a *app) remoteFullHeading(c *ui.Context, ag remote.Agent, localID terminal.ID, detail string) {
+	ui.Box(c).Width(8).Height(8).Radius(4).Shrink(0).Background(a.statusColor(ag.Status))
+	ui.Column(c).Grow(1).MinWidth(0).Children(func() {
+		ui.Row(c).FillWidth().Gap(4).AlignItems(ui.Center).Children(func() {
+			a.mutedAgentIcon(c, ag.Kind, 13)
+			if title := remoteRowTitle(ag); title != "" {
+				ui.Text(c, remoteDisplayName(ag)).Bold().SingleLine().MinWidth(0).Ellipsis("…")
+				ui.Text(c, title).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
+			} else {
+				ui.Text(c, remoteDisplayName(ag)).Bold().Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
+			}
+		})
+		ui.Text(c, detail).FontSize(theme.Caption).TextColor(a.theme.TextMuted).SingleLine().Ellipsis("…")
+	})
+	if localID != 0 && localID == a.peek.id {
+		ui.Text(c, a.text("Peeking", "查看中")).FontSize(theme.Caption).Shrink(0).TextColor(a.theme.Accent)
+	}
+	a.statusMark(c, ag.Status)
+	a.machinePill(c, ag.Machine)
+}
+
+func (a *app) remoteCompactHeading(c *ui.Context, ag remote.Agent) {
+	ui.Box(c).Width(8).Height(8).Radius(4).Shrink(0).Background(a.statusColor(ag.Status))
+	a.mutedAgentIcon(c, ag.Kind, 13)
+	if title := remoteRowTitle(ag); title != "" {
+		ui.Text(c, remoteDisplayName(ag)).Bold().SingleLine().MinWidth(0).Ellipsis("…")
+		ui.Text(c, title).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
+	} else {
+		ui.Text(c, remoteDisplayName(ag)).Bold().Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
+	}
+	a.statusMark(c, ag.Status)
+	a.machinePill(c, ag.Machine)
+}
+
+func (a *app) machinePill(c *ui.Context, machine string) {
+	ui.Box(c).Height(18).Padding(0, 6).Radius(4).Shrink(0).Border(1, a.theme.Border).Center().Children(func() {
+		ui.Text(c, machine).FontSize(theme.Caption).TextColor(a.theme.TextMuted).SingleLine()
 	})
 }
 

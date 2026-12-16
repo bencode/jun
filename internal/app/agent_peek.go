@@ -154,8 +154,9 @@ func (a *app) dropStalePeek() {
 	}
 	_, isAgent := a.agents[id]
 	_, isLoop := a.loops[id]
+	_, isRemote := a.attachRemote[id]
 	session := a.terminals.Get(id)
-	if a.pendingFocus != 0 || (!isAgent && !isLoop) || session == nil || session.Exited() || a.terminalOnScreen(id) {
+	if a.pendingFocus != 0 || (!isAgent && !isLoop && !isRemote) || session == nil || session.Exited() || a.terminalOnScreen(id) {
 		a.closePeek()
 	}
 }

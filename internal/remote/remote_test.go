@@ -1,0 +1,504 @@
+package remote
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"net"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/bencode/jun/internal/agent"
+	"github.com/bencode/jun/internal/settings"
+)
+
+type fakeHerdr struct {
+	t        *testing.T
+	sockPath string
+	ln       net.Listener
+
+	mu           sync.Mutex
+	agents       map[string]wireAgent
+	panes        map[string]wireAgent // includes bare shell panes (agent == "")
+	readText     string
+	lastRead     map[string]any
+	lastPrompt   map[string]any
+	closedPanes  []string
+	subConns     []net.Conn
+	subConnected chan struct{}
+}
+
+func startFakeHerdr(t *testing.T) *fakeHerdr {
+	t.Helper()
+	// Short temp dir keeps Unix socket path under macOS's 104-byte sun_path limit.
+	dir, err := os.MkdirTemp("", "hr")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	sock := filepath.Join(dir, "h.sock")
+	ln, err := net.Listen("unix", sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := &fakeHerdr{
+		t:            t,
+		sockPath:     sock,
+		ln:           ln,
+		agents:       map[string]wireAgent{},
+		panes:        map[string]wireAgent{},
+		subConnected: make(chan struct{}, 8),
+	}
+	go f.serve()
+	t.Cleanup(func() {
+		_ = ln.Close()
+		f.closeSubscribers()
+	})
+	return f
+}
+
+func (f *fakeHerdr) closeSubscribers() {
+	f.mu.Lock()
+	conns := f.subConns
+	f.subConns = nil
+	f.mu.Unlock()
+	for _, c := range conns {
+		_ = c.Close()
+	}
+}
+
+func (f *fakeHerdr) emit(ev map[string]any) {
+	b, err := json.Marshal(ev)
+	if err != nil {
+		return
+	}
+	b = append(b, '\n')
+	f.mu.Lock()
+	conns := append([]net.Conn{}, f.subConns...)
+	f.mu.Unlock()
+	for _, c := range conns {
+		_, _ = c.Write(b)
+	}
+}
+
+func (f *fakeHerdr) serve() {
+	for {
+		conn, err := f.ln.Accept()
+		if err != nil {
+			return
+		}
+		go f.handleConn(conn)
+	}
+}
+
+func (f *fakeHerdr) handleConn(conn net.Conn) {
+	reader := bufio.NewReader(conn)
+	line, err := reader.ReadBytes('\n')
+	if err != nil {
+		_ = conn.Close()
+		return
+	}
+	var req struct {
+		ID     string          `json:"id"`
+		Method string          `json:"method"`
+		Params json.RawMessage `json:"params"`
+	}
+	if err := json.Unmarshal(line, &req); err != nil {
+		_ = conn.Close()
+		return
+	}
+	writeResp := func(v any) {
+		b, _ := json.Marshal(v)
+		b = append(b, '\n')
+		_, _ = conn.Write(b)
+	}
+
+	if req.Method == "events.subscribe" {
+		writeResp(map[string]any{"id": req.ID, "result": map[string]any{"type": "subscription_started"}})
+		f.mu.Lock()
+		f.subConns = append(f.subConns, conn)
+		f.mu.Unlock()
+		select {
+		case f.subConnected <- struct{}{}:
+		default:
+		}
+		// Keep connection open until peer or server closes it.
+		_, _ = bufio.NewReader(conn).ReadByte()
+		_ = conn.Close()
+		return
+	}
+	defer conn.Close()
+
+	switch req.Method {
+	case "agent.list":
+		f.mu.Lock()
+		list := make([]wireAgent, 0, len(f.agents))
+		for _, a := range f.agents {
+			list = append(list, a)
+		}
+		f.mu.Unlock()
+		writeResp(map[string]any{"id": req.ID, "result": map[string]any{"type": "agent_list", "agents": list}})
+
+	case "agent.get":
+		var p struct {
+			Target string `json:"target"`
+		}
+		_ = json.Unmarshal(req.Params, &p)
+		f.mu.Lock()
+		ag, ok := f.agents[p.Target]
+		f.mu.Unlock()
+		if !ok {
+			writeResp(map[string]any{"id": req.ID, "error": map[string]any{"code": "agent_not_found", "message": "missing"}})
+			return
+		}
+		writeResp(map[string]any{"id": req.ID, "result": map[string]any{"type": "agent_info", "agent": ag}})
+
+	case "pane.get":
+		var p struct {
+			PaneID string `json:"pane_id"`
+		}
+		_ = json.Unmarshal(req.Params, &p)
+		f.mu.Lock()
+		pane, ok := f.panes[p.PaneID]
+		f.mu.Unlock()
+		if !ok {
+			writeResp(map[string]any{"id": req.ID, "error": map[string]any{"code": "pane_not_found", "message": "missing"}})
+			return
+		}
+		writeResp(map[string]any{"id": req.ID, "result": map[string]any{"type": "pane_info", "pane": pane}})
+
+	case "agent.read":
+		var p map[string]any
+		_ = json.Unmarshal(req.Params, &p)
+		f.mu.Lock()
+		f.lastRead = p
+		text := f.readText
+		f.mu.Unlock()
+		writeResp(map[string]any{"id": req.ID, "result": map[string]any{"type": "pane_read", "read": map[string]any{"text": text}}})
+
+	case "agent.prompt":
+		var p map[string]any
+		_ = json.Unmarshal(req.Params, &p)
+		f.mu.Lock()
+		f.lastPrompt = p
+		f.mu.Unlock()
+		writeResp(map[string]any{"id": req.ID, "result": map[string]any{"type": "agent_prompted"}})
+
+	case "pane.close":
+		var p struct {
+			PaneID string `json:"pane_id"`
+		}
+		_ = json.Unmarshal(req.Params, &p)
+		f.mu.Lock()
+		_, ok := f.panes[p.PaneID]
+		if ok {
+			delete(f.panes, p.PaneID)
+			delete(f.agents, p.PaneID)
+			f.closedPanes = append(f.closedPanes, p.PaneID)
+		}
+		f.mu.Unlock()
+		if !ok {
+			writeResp(map[string]any{"id": req.ID, "error": map[string]any{"code": "pane_not_found", "message": "gone"}})
+			return
+		}
+		writeResp(map[string]any{"id": req.ID, "result": map[string]any{"type": "ok"}})
+	}
+}
+
+func TestStatusAndKindMapping(t *testing.T) {
+	if MapStatus("blocked") != agent.Waiting {
+		t.Fatal("blocked should map to Waiting")
+	}
+	if MapStatus("working") != agent.Working {
+		t.Fatal("working should map to Working")
+	}
+	for _, s := range []string{"idle", "done", "unknown", ""} {
+		if MapStatus(s) != agent.Idle {
+			t.Fatalf("%q should map to Idle", s)
+		}
+	}
+	for _, k := range []string{"claude", "codex", "pi", "agy"} {
+		if _, ok := MapKind(k); !ok {
+			t.Fatalf("expected %q to be supported", k)
+		}
+	}
+	for _, k := range []string{"gemini", "cursor", ""} {
+		if _, ok := MapKind(k); ok {
+			t.Fatalf("expected %q to be filtered out", k)
+		}
+	}
+	if !ValidPaneID("w1:p1") || ValidPaneID("-takeover") || ValidPaneID("w1;rm -rf /") || ValidPaneID("") {
+		t.Fatal("ValidPaneID check failed")
+	}
+}
+
+func TestClientRPCAndNotFoundHandling(t *testing.T) {
+	srv := startFakeHerdr(t)
+	srv.agents["w1:p2"] = wireAgent{PaneID: "w1:p2", TerminalID: "t2", Name: "agy-web", Agent: "agy", AgentStatus: "blocked", ForegroundCWD: "/work/term-web"}
+	srv.agents["w1:p1"] = wireAgent{PaneID: "w1:p1", TerminalID: "t1", Name: "claude-api", Agent: "claude", AgentStatus: "working", CWD: "/work/api"}
+	srv.agents["w1:p3"] = wireAgent{PaneID: "w1:p3", TerminalID: "t3", Name: "gem", Agent: "gemini", AgentStatus: "idle", CWD: "/work/gem"}
+	srv.panes["w1:p1"] = srv.agents["w1:p1"]
+	srv.panes["w1:p4"] = wireAgent{PaneID: "w1:p4", TerminalID: "t4", Agent: ""} // bare shell pane
+	srv.readText = "\x1b[38;5;8mTry something\x1b[0m\n"
+
+	c := NewClient("air", srv.sockPath)
+	ctx := context.Background()
+
+	list, err := c.ListAgents(ctx)
+	if err != nil {
+		t.Fatalf("ListAgents: %v", err)
+	}
+	if len(list) != 2 || list[0].PaneID != "w1:p1" || list[1].PaneID != "w1:p2" {
+		t.Fatalf("expected 2 sorted Jun agents (gemini filtered), got %+v", list)
+	}
+	if list[1].Status != agent.Waiting || list[1].Title != "term-web" || list[1].TerminalID != "t2" {
+		t.Fatalf("unexpected agent fields: %+v", list[1])
+	}
+
+	if _, ok, err := c.GetAgent(ctx, "w9:p9"); err != nil || ok {
+		t.Fatalf("missing agent should return (zero, false, nil), got ok=%v err=%v", ok, err)
+	}
+	if _, ok, err := c.GetAgent(ctx, "w1:p3"); err != nil || ok {
+		t.Fatalf("unsupported kind should return (zero, false, nil), got ok=%v err=%v", ok, err)
+	}
+
+	ps, err := c.GetPane(ctx, "w1:p4")
+	if err != nil || !ps.Exists || ps.TerminalID != "t4" || ps.RawAgent != "" {
+		t.Fatalf("bare shell GetPane = %+v, %v", ps, err)
+	}
+	psGone, err := c.GetPane(ctx, "w9:p9")
+	if err != nil || psGone.Exists {
+		t.Fatalf("gone GetPane = %+v, %v", psGone, err)
+	}
+
+	text, err := c.Read(ctx, "w1:p1", "visible", 30, "ansi", false)
+	if err != nil || text != srv.readText {
+		t.Fatalf("Read = %q, %v", text, err)
+	}
+	if srv.lastRead["source"] != "visible" || srv.lastRead["format"] != "ansi" || srv.lastRead["strip_ansi"] != false {
+		t.Fatalf("unexpected Read params: %+v", srv.lastRead)
+	}
+
+	if err := c.Prompt(ctx, "w1:p1", "hello"); err != nil {
+		t.Fatalf("Prompt: %v", err)
+	}
+	if srv.lastPrompt["target"] != "w1:p1" || srv.lastPrompt["text"] != "hello" {
+		t.Fatalf("unexpected Prompt params: %+v", srv.lastPrompt)
+	}
+
+	if err := c.ClosePane(ctx, "w1:p4"); err != nil {
+		t.Fatalf("ClosePane existing: %v", err)
+	}
+	if err := c.ClosePane(ctx, "w9:p9"); err != nil {
+		t.Fatalf("ClosePane missing should succeed, got %v", err)
+	}
+}
+
+func TestManagerSocketDirPermissionsAndEventSync(t *testing.T) {
+	runtimeDir := t.TempDir()
+	srv := startFakeHerdr(t)
+	srv.agents["w1:p1"] = wireAgent{PaneID: "w1:p1", TerminalID: "t1", Name: "agy-web", Agent: "agy", AgentStatus: "idle", CWD: "/work/web"}
+
+	updates := make(chan Snapshot, 16)
+	mgr, err := NewManager(runtimeDir, []settings.Remote{{Name: "air", SSH: "newmac"}}, func(s Snapshot) {
+		select {
+		case updates <- s:
+		default:
+		}
+	})
+	if err != nil {
+		t.Fatalf("NewManager: %v", err)
+	}
+	info, err := os.Stat(filepath.Join(runtimeDir, "r"))
+	if err != nil {
+		t.Fatalf("stat sock dir: %v", err)
+	}
+	if info.Mode().Perm() != 0o700 {
+		t.Fatalf("sock dir mode = %o, want 0700", info.Mode().Perm())
+	}
+
+	// Point tunnel directly at the fake herdr socket to verify syncSocket end-to-end.
+	tun := mgr.tunnels[0]
+	tun.localSock = srv.sockPath
+	tun.client = NewClient("air", srv.sockPath)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() {
+		_, err := tun.syncSocket(ctx, nil, &syncBuffer{})
+		done <- err
+	}()
+
+	waitFor := func(desc string, pred func(Snapshot) bool) {
+		t.Helper()
+		deadline := time.After(3 * time.Second)
+		for {
+			if pred(mgr.Snapshot()) {
+				return
+			}
+			select {
+			case <-updates:
+			case <-deadline:
+				t.Fatalf("timed out waiting for %s; last=%+v", desc, mgr.Snapshot())
+			}
+		}
+	}
+
+	waitFor("initial connected agent", func(s Snapshot) bool {
+		return len(s.Machines) == 1 && s.Machines[0].State == StateConnected && len(s.Machines[0].Agents) == 1 && s.Machines[0].Agents[0].Status == agent.Idle
+	})
+	<-srv.subConnected
+
+	// Status change event -> Waiting.
+	srv.emit(map[string]any{
+		"event": "pane.agent_status_changed",
+		"data":  map[string]any{"pane_id": "w1:p1", "agent": "agy", "agent_status": "blocked"},
+	})
+	waitFor("status changed to Waiting", func(s Snapshot) bool {
+		return len(s.Machines[0].Agents) == 1 && s.Machines[0].Agents[0].Status == agent.Waiting
+	})
+
+	// Partial pane.updated without pane/agent must NOT delete the live agent.
+	srv.emit(map[string]any{
+		"event": "pane_updated",
+		"data":  map[string]any{"pane_id": "w1:p1", "title": "  new-title  "},
+	})
+	waitFor("partial pane.updated preserves agent and trims title", func(s Snapshot) bool {
+		return len(s.Machines[0].Agents) == 1 && s.Machines[0].Agents[0].Title == "new-title"
+	})
+
+	// Agent exits while pane stays open (agent="" in status_changed) -> row removed!
+	srv.mu.Lock()
+	delete(srv.agents, "w1:p1")
+	srv.mu.Unlock()
+	srv.emit(map[string]any{
+		"event": "pane.agent_status_changed",
+		"data":  map[string]any{"pane_id": "w1:p1", "agent": "", "agent_status": "idle"},
+	})
+	waitFor("agent removed when exiting to bare shell", func(s Snapshot) bool {
+		return len(s.Machines[0].Agents) == 0
+	})
+
+	// New agent detected -> fetched and resubscribed on a fresh Subscribe conn.
+	srv.mu.Lock()
+	srv.agents["w1:p2"] = wireAgent{PaneID: "w1:p2", TerminalID: "t2", Name: "claude-2", Agent: "claude", AgentStatus: "working", CWD: "/work/c2"}
+	srv.mu.Unlock()
+	srv.emit(map[string]any{
+		"event": "pane_agent_detected",
+		"data":  map[string]any{"pane_id": "w1:p2", "agent": "claude", "released": false},
+	})
+	waitFor("newly detected agent added", func(s Snapshot) bool {
+		return len(s.Machines[0].Agents) == 1 && s.Machines[0].Agents[0].PaneID == "w1:p2" && s.Machines[0].Agents[0].Kind == agent.Claude
+	})
+	// Wait for the resubscribed stream to attach before emitting pane_closed.
+	select {
+	case <-srv.subConnected:
+	case <-time.After(3 * time.Second):
+		t.Fatal("timed out waiting for resubscribe after pane_agent_detected")
+	}
+
+	// Pane closed -> removed.
+	srv.mu.Lock()
+	delete(srv.agents, "w1:p2")
+	srv.mu.Unlock()
+	srv.emit(map[string]any{
+		"event": "pane_closed",
+		"data":  map[string]any{"pane_id": "w1:p2"},
+	})
+	waitFor("closed pane removed", func(s Snapshot) bool {
+		return len(s.Machines[0].Agents) == 0
+	})
+
+	// Closing server subscriber stream terminates syncSocket cleanly.
+	srv.closeSubscribers()
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Fatal("expected error when subscribe stream closes")
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("syncSocket did not exit after server dropped subscribe conn")
+	}
+}
+
+func TestStopProcessAfterEarlyExitDoesNotDeadlock(t *testing.T) {
+	cmd := exec.Command("/bin/sh", "-c", "exit 1")
+	stderr := &syncBuffer{}
+	cmd.Stderr = stderr
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	pw := watchProcess(cmd)
+	err := waitSocketReady(context.Background(), filepath.Join(t.TempDir(), "missing.sock"), pw, stderr)
+	if err == nil {
+		t.Fatal("expected error after process exited")
+	}
+	_ = sshErrOr(err, pw, stderr)
+	stopped := make(chan struct{})
+	go func() {
+		stopProcess(cmd, pw)
+		close(stopped)
+	}()
+	select {
+	case <-stopped:
+	case <-time.After(2 * time.Second):
+		t.Fatal("stopProcess deadlocked after waitSocketReady observed process exit")
+	}
+}
+
+func TestSyncSocketResubscribesForConnectWindowAgent(t *testing.T) {
+	srv := startFakeHerdr(t)
+	mgr, err := NewManager(t.TempDir(), []settings.Remote{{Name: "air", SSH: "newmac"}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tun := mgr.tunnels[0]
+	tun.localSock = srv.sockPath
+	tun.client = NewClient("air", srv.sockPath)
+
+	// Start with 0 agents; as soon as first subscribe arrives, inject w1:p1 so
+	// onStarted's refreshed ListAgents discovers it and triggers a resubscribe.
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go func() { _, _ = tun.syncSocket(ctx, nil, &syncBuffer{}) }()
+
+	select {
+	case <-srv.subConnected:
+	case <-time.After(3 * time.Second):
+		t.Fatal("timed out waiting for first subscribe")
+	}
+	srv.mu.Lock()
+	srv.agents["w1:p1"] = wireAgent{PaneID: "w1:p1", TerminalID: "t1", Name: "late-agent", Agent: "claude", AgentStatus: "idle", CWD: "/work/late"}
+	srv.mu.Unlock()
+
+	// Also cover the case where onStarted already ran before injection by
+	// emitting pane_agent_detected if a second subscribe hasn't arrived yet.
+	select {
+	case <-srv.subConnected:
+	case <-time.After(200 * time.Millisecond):
+		srv.emit(map[string]any{
+			"event": "pane_agent_detected",
+			"data":  map[string]any{"pane_id": "w1:p1", "agent": "claude", "released": false},
+		})
+		select {
+		case <-srv.subConnected:
+		case <-time.After(3 * time.Second):
+			t.Fatal("timed out waiting for resubscribe")
+		}
+	}
+
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		snap := mgr.Snapshot()
+		if len(snap.Machines[0].Agents) == 1 && snap.Machines[0].Agents[0].PaneID == "w1:p1" {
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatalf("expected late agent in snapshot, got %+v", mgr.Snapshot())
+}
