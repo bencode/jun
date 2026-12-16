@@ -35,6 +35,9 @@ func HasDraft(kind Kind, vt []byte) bool {
 	}
 }
 
+// usesColorHints reports whether kind shows empty-input hints in a
+// foreground color rather than dim, while keeping user text in the
+// terminal's default foreground.
 func usesColorHints(kind Kind) bool {
 	return kind == Agy || kind == Claude
 }
