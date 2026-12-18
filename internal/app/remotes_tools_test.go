@@ -387,3 +387,64 @@ func TestRemoteToolStopGuardsTimeoutReuseAndCleanClose(t *testing.T) {
 		t.Fatalf("expected pane.close on w1:p1, got %v", srv.closedPanes)
 	}
 }
+
+func TestRemoteRoleDisplayAndResolution(t *testing.T) {
+	srv := startFakeRemoteToolServer(t)
+	a, _ := setupRemoteToolApp(t, srv,
+		remote.Agent{Machine: "air", PaneID: "w1:p1", TerminalID: "t1", Role: "星锚", Name: "agy-term-web", Title: "term-web", CWD: "/w/term-web", Kind: agent.Agy, Status: agent.Idle},
+		remote.Agent{Machine: "air", PaneID: "w2:p1", TerminalID: "t2", Role: "alpha", Name: "agy-hello", Title: "term-web", CWD: "/w/term-web", Kind: agent.Agy, Status: agent.Idle},
+		remote.Agent{Machine: "air", PaneID: "w3:p1", TerminalID: "t3", Name: "alpha", Title: "plain", CWD: "/w/plain", Kind: agent.Claude, Status: agent.Idle},
+	)
+
+	// remoteDisplayName prefers synced Role, falling back to Name when Role is empty.
+	if got := remoteDisplayName(remote.Agent{Role: "星锚", Name: "agy-term-web", PaneID: "w1:p1"}); got != "星锚" {
+		t.Fatalf("remoteDisplayName with Role = %q, want 星锚", got)
+	}
+	if got := remoteDisplayName(remote.Agent{Name: "agy-plain", PaneID: "w3:p1"}); got != "agy-plain" {
+		t.Fatalf("remoteDisplayName without Role = %q, want agy-plain", got)
+	}
+
+	// remoteToolTerminals uses Role when present, else Name.
+	terms := a.remoteToolTerminals()
+	if len(terms) != 3 {
+		t.Fatalf("expected 3 remote terminals, got %d", len(terms))
+	}
+	wantNames := []string{"星锚", "alpha", "alpha"}
+	for i, want := range wantNames {
+		if terms[i].Name != want {
+			t.Fatalf("terminals[%d].Name = %q, want %q", i, terms[i].Name, want)
+		}
+	}
+
+	// Resolve by Role, by herdr Name fallback, by PaneID, and verify Role precedes Name.
+	cases := []struct {
+		target   string
+		wantPane string
+	}{
+		{target: "星锚", wantPane: "w1:p1"},
+		{target: "agy-term-web", wantPane: "w1:p1"},
+		{target: "w1:p1", wantPane: "w1:p1"},
+		{target: "ALPHA", wantPane: "w2:p1"}, // Role on w2:p1 wins over Name on w3:p1
+		{target: "agy-hello", wantPane: "w2:p1"},
+	}
+	for _, tc := range cases {
+		key, _, _, err := a.resolveRemote(&tool.RemoteRef{Machine: "air", Target: tc.target})
+		if err != nil {
+			t.Fatalf("resolveRemote(%q) unexpected error: %v", tc.target, err)
+		}
+		if key.PaneID != tc.wantPane {
+			t.Fatalf("resolveRemote(%q) = %q, want %q", tc.target, key.PaneID, tc.wantPane)
+		}
+	}
+
+	// Duplicate Role on the same machine refuses ambiguity instead of falling through to Name.
+	a2, _ := setupRemoteToolApp(t, srv,
+		remote.Agent{Machine: "air", PaneID: "w1:p1", Role: "星锚", Name: "agy-1", Kind: agent.Agy, Status: agent.Idle},
+		remote.Agent{Machine: "air", PaneID: "w2:p1", Role: "星锚", Name: "agy-2", Kind: agent.Agy, Status: agent.Idle},
+		remote.Agent{Machine: "air", PaneID: "w3:p1", Name: "星锚", Kind: agent.Agy, Status: agent.Idle},
+	)
+	_, _, _, err := a2.resolveRemote(&tool.RemoteRef{Machine: "air", Target: "星锚"})
+	if err == nil || !strings.Contains(err.Error(), "air/w1:p1") || !strings.Contains(err.Error(), "air/w2:p1") || strings.Contains(err.Error(), "air/w3:p1") {
+		t.Fatalf("expected role ambiguity error for w1:p1 & w2:p1 only, got %v", err)
+	}
+}

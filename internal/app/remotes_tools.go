@@ -46,7 +46,7 @@ func (a *app) remoteToolTerminals() []tool.Terminal {
 			out = append(out, tool.Terminal{
 				Machine: ag.Machine,
 				Pane:    ag.PaneID,
-				Name:    ag.Name,
+				Name:    cmp.Or(ag.Role, ag.Name),
 				Dir:     ag.CWD,
 				Title:   ag.Title,
 				Agent:   string(ag.Kind),
@@ -91,23 +91,28 @@ func (a *app) resolveRemote(ref *tool.RemoteRef) (remoteKey, remote.Agent, *remo
 			return remoteKey{Machine: machine.Config.Name, PaneID: ag.PaneID}, ag, client, nil
 		}
 	}
-	// Case-insensitive name match second; refuse ambiguity.
-	var matches []remote.Agent
-	for _, ag := range machine.Agents {
-		if ag.Name != "" && strings.EqualFold(ag.Name, ref.Target) {
-			matches = append(matches, ag)
+	// Case-insensitive role match second, then herdr handle name third; refuse ambiguity within each tier.
+	for _, field := range []func(remote.Agent) string{
+		func(ag remote.Agent) string { return ag.Role },
+		func(ag remote.Agent) string { return ag.Name },
+	} {
+		var matches []remote.Agent
+		for _, ag := range machine.Agents {
+			if v := field(ag); v != "" && strings.EqualFold(v, ref.Target) {
+				matches = append(matches, ag)
+			}
 		}
-	}
-	if len(matches) == 1 {
-		ag := matches[0]
-		return remoteKey{Machine: machine.Config.Name, PaneID: ag.PaneID}, ag, client, nil
-	}
-	if len(matches) > 1 {
-		ids := make([]string, len(matches))
-		for i, ag := range matches {
-			ids[i] = machine.Config.Name + "/" + ag.PaneID
+		if len(matches) == 1 {
+			ag := matches[0]
+			return remoteKey{Machine: machine.Config.Name, PaneID: ag.PaneID}, ag, client, nil
 		}
-		return remoteKey{}, remote.Agent{}, nil, fmt.Errorf("multiple agents named %q on %s: %s; use the pane id", ref.Target, machine.Config.Name, strings.Join(ids, ", "))
+		if len(matches) > 1 {
+			ids := make([]string, len(matches))
+			for i, ag := range matches {
+				ids[i] = machine.Config.Name + "/" + ag.PaneID
+			}
+			return remoteKey{}, remote.Agent{}, nil, fmt.Errorf("multiple agents named %q on %s: %s; use the pane id", ref.Target, machine.Config.Name, strings.Join(ids, ", "))
+		}
 	}
 	return remoteKey{}, remote.Agent{}, nil, fmt.Errorf("no agent %q on remote machine %q", ref.Target, machine.Config.Name)
 }

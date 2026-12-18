@@ -26,6 +26,7 @@ type Agent struct {
 	Machine    string       // configured settings.Remote.Name
 	PaneID     string       // herdr pane_id, e.g. "w1:p1"
 	TerminalID string       // herdr terminal_id, detects pane_id reuse across restarts
+	Role       string       // synced from herdr tokens.isbell_role when verified for current session
 	Name       string       // herdr pane/agent name, e.g. "agy-term-web"
 	Title      string       // display title; falls back to filepath.Base(CWD)
 	CWD        string       // foreground_cwd else cwd
@@ -150,15 +151,70 @@ type rpcResponse struct {
 	Error  *rpcError       `json:"error,omitempty"`
 }
 
+type wireAgentSession struct {
+	Agent string `json:"agent"`
+	Kind  string `json:"kind"` // "id" | "path"
+	Value string `json:"value"`
+}
+
 type wireAgent struct {
-	PaneID        string `json:"pane_id"`
-	TerminalID    string `json:"terminal_id"`
-	Name          string `json:"name"`
-	Title         string `json:"title"`
-	Agent         string `json:"agent"`
-	AgentStatus   string `json:"agent_status"`
-	CWD           string `json:"cwd"`
-	ForegroundCWD string `json:"foreground_cwd"`
+	PaneID        string            `json:"pane_id"`
+	TerminalID    string            `json:"terminal_id"`
+	Name          string            `json:"name"`
+	Title         string            `json:"title"`
+	Agent         string            `json:"agent"`
+	AgentStatus   string            `json:"agent_status"`
+	CWD           string            `json:"cwd"`
+	ForegroundCWD string            `json:"foreground_cwd"`
+	Tokens        map[string]string `json:"tokens"`
+	AgentSession  *wireAgentSession `json:"agent_session"`
+}
+
+// extractRole reads a pane's role from herdr tokens (Isbell's convention:
+// isbell_role, isbell_role_session, isbell_agent, isbell_session), returning
+// "" unless the role was recorded for the current agent kind and session.
+func extractRole(w wireAgent, kind agent.Kind) string {
+	if len(w.Tokens) == 0 {
+		return ""
+	}
+	// Legacy Claude-only hooks omitted isbell_agent.
+	tokenAgent, hasAgent := w.Tokens["isbell_agent"]
+	if !hasAgent {
+		tokenAgent = string(agent.Claude)
+	}
+	ours := tokenAgent == string(kind)
+	sessionID := ""
+	if ours {
+		sessionID = w.Tokens["isbell_session"]
+	}
+	if sessionID == "" {
+		sessionID = herdrSessionID(w.AgentSession, kind)
+	}
+	name := w.Tokens["isbell_role"]
+	if !ours || sessionID == "" || w.Tokens["isbell_role_session"] != sessionID || name == "" {
+		return ""
+	}
+	return name
+}
+
+func herdrSessionID(s *wireAgentSession, kind agent.Kind) string {
+	if s == nil || s.Agent != string(kind) || s.Value == "" {
+		return ""
+	}
+	switch s.Kind {
+	case "id":
+		return s.Value
+	case "path":
+		base := filepath.Base(s.Value)
+		stem := strings.TrimSuffix(base, filepath.Ext(base))
+		i := strings.LastIndexByte(stem, '_')
+		if i < 0 {
+			return ""
+		}
+		return stem[i+1:]
+	default:
+		return ""
+	}
 }
 
 func (w wireAgent) toAgent(machine string) (Agent, bool) {
@@ -176,6 +232,7 @@ func (w wireAgent) toAgent(machine string) (Agent, bool) {
 		Machine:    machine,
 		PaneID:     w.PaneID,
 		TerminalID: w.TerminalID,
+		Role:       extractRole(w, kind),
 		Name:       name,
 		Title:      title,
 		CWD:        cwd,

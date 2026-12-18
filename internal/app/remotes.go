@@ -250,6 +250,9 @@ func (a *app) revealRemote(key remoteKey) {
 }
 
 func remoteDisplayName(ag remote.Agent) string {
+	if ag.Role != "" {
+		return ag.Role
+	}
 	if ag.Name != "" {
 		return ag.Name
 	}

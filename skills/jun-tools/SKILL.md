@@ -40,7 +40,7 @@ When a command fails, its error says what to do next: follow it.
 
 | Command | Does |
 |---|---|
-| `terminals` | Jun's local terminals and online remote `herdr` agents as JSON: `id` (local), `machine` & `pane` (remote), `name`, `project`, `dir`, `title`, `agent` (`claude`, `codex`, `pi`, `agy`), `status`, `self`, `lead`, `timer` |
+| `terminals` | Jun's local terminals and online remote `herdr` agents as JSON: `id` (local), `machine` & `pane` (remote), `name` (synced from `herdr`'s `isbell_role` when present, else `herdr` handle), `project`, `dir`, `title`, `agent` (`claude`, `codex`, `pi`, `agy`), `status`, `self`, `lead`, `timer` |
 | `terminals update <id> --name <name>` | Names that terminal, for the user and agents to call it by; `--name ''` drops the name. Naming your own terminal gives the role of that name your session |
 | `terminals update <id> --lead <id>` / `… --no-lead` | Makes the agent in the second terminal that terminal's lead, as `join` does for you / drops its lead, as `leave` does |
 | `roles` / `roles --mine` / `roles <name> [--limit <n>]` | The roles as JSON: `name`, `lead`, `open`, `terminal`, `count`, `last` / the role of your session / that role with its latest `sessions`, 20 unless `--limit` says |
@@ -48,7 +48,7 @@ When a command fails, its error says what to do next: follow it.
 | `terminals update <id> --every <every> \| --at <HH:MM> [--text <text>]` / `… --no-timer` | Sets that terminal's timer, which signals its agent on a schedule, or drops it |
 | `watch` | Runs until Jun quits: agents' status as it changes, a JSON line each with `id`, `project`, `agent`, `title`, `lead`, `from`, `to` |
 | `screen <id\|machine/target> [--lines N]` | The last N lines of a terminal's or remote agent's text, scrollback included (default 40, at most 500) |
-| `send <id\|name\|machine/target> <text>` / `… -` | Submits the text to the agent (by local running name, local id, or remote `<machine>/<pane\|name>`), as pasted then Enter; `-` reads standard input |
+| `send <id\|name\|machine/target> <text>` / `… -` | Submits the text to the agent (by local running name, local id, or remote `<machine>/<pane\|role\|name>`), as pasted then Enter; `-` reads standard input |
 | `open terminal:<id> [--peek]` | Shows that terminal to the user: its tab, or the peek drawer |
 | `open diff:<id> [--in <perspective>]` | Opens the changes of the branch that terminal is on |
 | `open file:<path>` | Opens the file in a tab, read-only, wherever it is; opened again, reads it again |
@@ -67,7 +67,7 @@ When a command fails, its error says what to do next: follow it.
 | `task add --goal <id> [--owner <role>] [--project <name>] [--priority P0\|P1\|P2] [--outcome <o>] [--link <resource>] [--text <text>\|-] <title>` | Adds a task to a goal; prints its id |
 | `task update <id> [--state todo\|doing\|done\|dropped] [--priority P0\|P1\|P2] [--owner <role>] [--goal <id>] […] [--rank <n>]` / `task delete <id>` | Changes a task / takes out one still to do |
 | `run [--project <name>] [--dir <path>] [--open] <command…>` | Starts a terminal running the command, in your project or the one named; prints its id |
-| `stop <id\|name\|machine/target>` | Gracefully exits an idle agent (local or remote `<machine>/<pane\|name>`), then ends the terminal or closes the remote pane |
+| `stop <id\|name\|machine/target>` | Gracefully exits an idle agent (local or remote `<machine>/<pane\|role\|name>`), then ends the terminal or closes the remote pane |
 | `join <id>` / `leave` | Makes the agent in that terminal your lead / drops your lead |
 | `loop <every> [--dir <path>] <command…>` | Runs the command every interval (at least `1m`) in a terminal of its own; prints the loop's id |
 | `loop` / `loop cancel <id>` | Lists the loops as JSON / ends one |

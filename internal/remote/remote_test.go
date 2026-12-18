@@ -665,3 +665,128 @@ while true; do sleep 0.1; done
 		t.Fatal("Manager.Close() hung")
 	}
 }
+
+func TestExtractRole(t *testing.T) {
+	tests := []struct {
+		name string
+		raw  string
+		want string
+	}{
+		{
+			name: "agy matching hook and role tokens",
+			raw: `{
+				"pane_id":"w1:p1","agent":"agy","name":"agy-term-web",
+				"tokens":{"isbell_agent":"agy","isbell_session":"e7c1","isbell_role":"星锚","isbell_role_session":"e7c1"},
+				"agent_session":{"agent":"agy","kind":"id","value":"e7c1"}
+			}`,
+			want: "星锚",
+		},
+		{
+			name: "stale role after session change",
+			raw: `{
+				"pane_id":"w1:p1","agent":"claude",
+				"tokens":{"isbell_agent":"claude","isbell_session":"s2","isbell_role":"Euler","isbell_role_session":"s1"}
+			}`,
+			want: "",
+		},
+		{
+			name: "stale role left by another agent",
+			raw: `{
+				"pane_id":"w1:p1","agent":"codex",
+				"tokens":{"isbell_agent":"pi","isbell_session":"s1","isbell_role":"Euler","isbell_role_session":"s1"},
+				"agent_session":{"agent":"codex","kind":"id","value":"s1"}
+			}`,
+			want: "",
+		},
+		{
+			name: "isbell_agent comparison is case-sensitive",
+			raw: `{
+				"pane_id":"w1:p1","agent":"claude",
+				"tokens":{"isbell_agent":"CLAUDE","isbell_session":"s1","isbell_role":"Euler","isbell_role_session":"s1"}
+			}`,
+			want: "",
+		},
+		{
+			name: "explicit empty isbell_agent does not default to claude",
+			raw: `{
+				"pane_id":"w1:p1","agent":"claude",
+				"tokens":{"isbell_agent":"","isbell_session":"s1","isbell_role":"Euler","isbell_role_session":"s1"},
+				"agent_session":{"agent":"claude","kind":"id","value":"s1"}
+			}`,
+			want: "",
+		},
+		{
+			name: "legacy claude hook omits isbell_agent and falls back to agent_session id",
+			raw: `{
+				"pane_id":"w1:p1","agent":"claude",
+				"tokens":{"isbell_role":"Euler","isbell_role_session":"c1"},
+				"agent_session":{"agent":"claude","kind":"id","value":"c1"}
+			}`,
+			want: "Euler",
+		},
+		{
+			name: "omitted isbell_agent does not match non-claude agent",
+			raw: `{
+				"pane_id":"w1:p1","agent":"agy",
+				"tokens":{"isbell_role":"Euler","isbell_role_session":"a1"},
+				"agent_session":{"agent":"agy","kind":"id","value":"a1"}
+			}`,
+			want: "",
+		},
+		{
+			name: "pi falls back to agent_session path suffix after last underscore",
+			raw: `{
+				"pane_id":"w1:p2","agent":"pi",
+				"tokens":{"isbell_agent":"pi","isbell_role":"Gauss","isbell_role_session":"p2"},
+				"agent_session":{"agent":"pi","kind":"path","value":"/h/.pi/agent/sessions/--w--/2026-11-01T03-29-35-314Z_p2.jsonl"}
+			}`,
+			want: "Gauss",
+		},
+		{
+			name: "path without underscore returns empty",
+			raw: `{
+				"pane_id":"w1:p2","agent":"pi",
+				"tokens":{"isbell_agent":"pi","isbell_role":"Gauss","isbell_role_session":"plain"},
+				"agent_session":{"agent":"pi","kind":"path","value":"/h/.pi/agent/sessions/plain.jsonl"}
+			}`,
+			want: "",
+		},
+		{
+			name: "role name is preserved verbatim without trimming",
+			raw: `{
+				"pane_id":"w1:p1","agent":"claude",
+				"tokens":{"isbell_agent":"claude","isbell_session":"s1","isbell_role":" Euler ","isbell_role_session":"s1"}
+			}`,
+			want: " Euler ",
+		},
+		{
+			name: "empty role name returns empty",
+			raw: `{
+				"pane_id":"w1:p1","agent":"claude",
+				"tokens":{"isbell_agent":"claude","isbell_session":"s1","isbell_role":"","isbell_role_session":"s1"}
+			}`,
+			want: "",
+		},
+		{
+			name: "omitted tokens returns empty",
+			raw:  `{"pane_id":"w1:p1","agent":"agy","name":"agy-term-web"}`,
+			want: "",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			var w wireAgent
+			if err := json.Unmarshal([]byte(tc.raw), &w); err != nil {
+				t.Fatalf("unmarshal: %v", err)
+			}
+			ag, ok := w.toAgent("air")
+			if !ok {
+				t.Fatalf("toAgent failed for %+v", w)
+			}
+			if ag.Role != tc.want {
+				t.Fatalf("Role = %q, want %q", ag.Role, tc.want)
+			}
+		})
+	}
+}

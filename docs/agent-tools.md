@@ -33,7 +33,7 @@ Or copy the folders in `skills/` to `~/.claude/skills/` for Claude Code (`$CLAUD
 | `jun tool open <target> [--in <perspective>] [--peek]` | Shows the target. Prints nothing. |
 | `jun tool close <target>` | Closes the target. Prints nothing, or what it leaves pending. |
 | `jun tool back` / `jun tool forward` | One step back or forward through where you have been, as ⌘[ and ⌘] go. Prints nothing. |
-| `jun tool send <id\|name\|machine/target> <text>` / `… -` | Submits the text to the agent (by id, running name, or `<machine>/<pane\|name>`). Locally holds while the user types; remotely refuses on input text. |
+| `jun tool send <id\|name\|machine/target> <text>` / `… -` | Submits the text to the agent (by id, running name, or `<machine>/<pane\|role\|name>`). Locally holds while the user types; remotely refuses on input text. |
 | `jun tool message [--title <title>] [--kind <kind>] [--link <resource>] <text>`, or `-` for the text | Shows the text to the user, in [Messages](agents-view.md#messages). Prints the message's id. |
 | `jun tool message update <id> [--kind <kind>] [--task <id>] [<text>]`, or `-` for the text | Changes the message's kind or task, adds a reply, or any of them. Prints nothing. |
 | `jun tool message delete <id>` | Takes the message out, as one sent by mistake. Prints nothing. |
@@ -43,7 +43,7 @@ Or copy the folders in `skills/` to `~/.claude/skills/` for Claude Code (`$CLAUD
 | `jun tool task [--all \| --state <state>…] [--owner <role>] [--project <name>] [--goal <id>] [--match <text>]` / `task <id>` | The tasks, as a JSON array, by their goals / a task, whole, with its goals |
 | `jun tool task add …` / `task update <id> …` / `task delete <id>` | Adds a task and prints its id / changes it / takes it out. The others print nothing. |
 | `jun tool run [--project <name>] [--dir <path>] [--open] <command…>` | Starts a terminal running the command. Prints its id. |
-| `jun tool stop <id\|name\|machine/target>` | Gracefully exits an idle agent (local or remote `<machine>/<pane\|name>`), then ends the terminal or closes the remote pane. Prints nothing. |
+| `jun tool stop <id\|name\|machine/target>` | Gracefully exits an idle agent (local or remote `<machine>/<pane\|role\|name>`), then ends the terminal or closes the remote pane. Prints nothing. |
 | `jun tool join <id>` | Makes the agent in that terminal the caller's lead. Prints nothing. |
 | `jun tool leave` | Drops the caller's lead. Prints nothing. |
 | `jun tool loop <every> [--dir <path>] <command…>` | Runs the command every interval in a terminal of its own. Prints the loop's id. |
@@ -76,7 +76,7 @@ Run them as `"$JUN_BIN" tool …`, which works whatever `PATH` and aliases say.
 | `id` | The terminal's id, for local commands; omitted for remote `herdr` agents. Ids hold while Jun runs; a new run numbers its terminals anew. |
 | `machine` | Remote machine name from `remotes` in `settings.yaml`; omitted for local terminals |
 | `pane` | Remote `herdr` `pane_id` (e.g. `w1:p1`); omitted for local terminals |
-| `name` | What agents call it, when it has [one](#terminals-update) (or the remote `herdr` agent name); absent otherwise |
+| `name` | What agents call it, when it has [one](#terminals-update); for remote `herdr` agents, synced from `herdr`'s `isbell_role` token (falling back to the `herdr` handle name); absent otherwise |
 | `project` | The project the terminal belongs to |
 | `dir` | Its shell's directory |
 | `title` | Its title, as the Agents view or its tab shows it |
