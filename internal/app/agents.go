@@ -95,6 +95,7 @@ func (a *app) pollAgents(job agentJob) {
 			return
 		}
 		a.releaseRoles(agents)
+		a.stars.pruneLocalLive(agents)
 		a.ttys, a.agents = ttys, agents
 		a.sendHeld()
 		now := time.Now()

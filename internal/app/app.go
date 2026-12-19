@@ -115,6 +115,7 @@ type app struct {
 	watched         watchedAgents               // what `jun tool watch` has told
 	watchers        map[chan tool.Event]bool // the watches running, by their queues
 	agentViews      map[layout.ViewID]*agentsViewState
+	stars           agentStars                        // in-memory starred agents for this run
 	lastTerminal    terminal.ID                       // the session of the terminal last focused
 	peek            agentPeek                         // the agent in the drawer beside Global
 	route           routeState                        // where the user was, to go back and forward
