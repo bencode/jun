@@ -66,6 +66,7 @@ func (a *app) stopRemotes() {
 // whose herdr terminal_id changed (pane_id reuse), and triggers a redraw.
 func (a *app) applyRemoteSnapshot(snap remote.Snapshot) {
 	a.remoteSnap = snap
+	a.stars.pruneRemote(snap)
 	live := map[remoteKey]remote.Agent{}
 	for _, m := range snap.Machines {
 		if m.State != remote.StateConnected {
