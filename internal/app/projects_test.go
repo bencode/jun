@@ -52,7 +52,7 @@ func TestFailedProjectSubmissionDoesNotAddProject(t *testing.T) {
 func TestProjectMenuRenamesAndRemoves(t *testing.T) {
 	a, tt := testApp(t)
 	work := a.state.CurrentPerspective()
-	a.closeView(work.Columns[1].ID, work.Columns[1].Views[0].ID)
+	a.closeViewKeepSession(work.Columns[1].ID, work.Columns[1].Views[0].ID)
 	tt.Frame()
 	projectMenu := func(name, item string) {
 		t.Helper()
