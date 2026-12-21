@@ -24,10 +24,12 @@ type agentRowItem struct {
 
 // agentsViewState is what an Agents view keeps between frames.
 type agentsViewState struct {
-	room        ui.Rect     // the area under the counts, measured last frame
-	idleOpen    bool        // the folded idle agents were shown
-	starredOnly bool        // showing only starred agents, flat in starred order
-	followed    terminal.ID // the current agent last scrolled to
+	room          ui.Rect        // the area under the counts, measured last frame
+	idleOpen      bool           // the folded idle agents were shown
+	starredOnly   bool           // showing only starred agents, flat in starred order
+	followed      terminal.ID    // the current agent last scrolled to
+	allScroll     ui.ScrollState // scroll position of the full list
+	starredScroll ui.ScrollState // scroll position of the starred list
 }
 
 func (a *app) agentsState(view layout.ViewID) *agentsViewState {
@@ -44,16 +46,15 @@ func (a *app) agentsView(c *ui.Context, v *layout.View) {
 	groups := a.agentDisplayGroups()
 	items := slices.Concat(groups...)
 	starred := a.starredItems(items)
-	if len(starred) == 0 {
+	if len(starred) == 0 && st.starredOnly {
 		st.starredOnly = false
+		st.followed = a.lastTerminal
 	}
 	ui.Column(c.Key(v.ID)).Fill().Gap(8).Padding(12).Children(func() {
 		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Start).Children(func() {
 			a.agentCounts(c, items, st, starred)
 		})
-		if len(a.remoteSnap.Machines) > 0 {
-			a.remoteStatusBar(c)
-		}
+		a.remoteStatusBar(c)
 		if rs := a.roleRestore; rs != nil {
 			ui.Text(c, a.roleRestoreStatus(rs)).FontSize(theme.Caption).TextColor(a.theme.TextMuted).SingleLine()
 		}
@@ -84,7 +85,7 @@ func (a *app) agentsView(c *ui.Context, v *layout.View) {
 		}
 		area.Children(func() {
 			if st.starredOnly {
-				a.starredList(c, starred, room.H, follow)
+				a.starredList(c, st, starred, room.H, follow)
 			} else {
 				a.agentList(c, st, groups, room.H, follow)
 			}
@@ -161,11 +162,21 @@ func (a *app) itemGroupUrgency(group []agentRowItem) agent.Status {
 	return best
 }
 
-// remoteStatusBar renders a single read-only line summarizing each configured
-// remote machine's connection state and online agent count.
+// remoteStatusBar renders a single read-only line for remote machines that are
+// connecting or offline; connected machines are omitted and the row takes no
+// space when all configured remotes are connected.
 func (a *app) remoteStatusBar(c *ui.Context) {
+	var machines []remote.MachineSnapshot
+	for _, m := range a.remoteSnap.Machines {
+		if m.State != remote.StateConnected {
+			machines = append(machines, m)
+		}
+	}
+	if len(machines) == 0 {
+		return
+	}
 	ui.Row(c).FillWidth().Gap(10).Wrap().AlignItems(ui.Center).Children(func() {
-		for i, m := range a.remoteSnap.Machines {
+		for i, m := range machines {
 			if i > 0 {
 				ui.Text(c, "·").FontSize(theme.Caption).TextColor(a.theme.TextMuted)
 			}
@@ -173,9 +184,6 @@ func (a *app) remoteStatusBar(c *ui.Context) {
 			var label string
 			var tip string
 			switch m.State {
-			case remote.StateConnected:
-				dot = a.theme.Accent
-				label = fmt.Sprintf("%s %d", m.Config.Name, len(m.Agents))
 			case remote.StateConnecting:
 				dot = a.theme.TextMuted
 				label = fmt.Sprintf("%s %s", m.Config.Name, a.text("connecting…", "连接中…"))
@@ -216,7 +224,7 @@ func (a *app) agentList(c *ui.Context, st *agentsViewState, groups [][]agentRowI
 		sections[len(sections)-1] = append(sections[len(sections)-1], group)
 	}
 	compact, foldIdle := listFit(height, len(sections), len(slices.Concat(groups...)))
-	ui.Scroll(c.Key("all-agents")).Fill().Children(func() {
+	ui.Scroll(c.Key("all-agents")).Fill().TrackScroll(&st.allScroll).Children(func() {
 		ui.Column(c).FillWidth().Gap(rowGap).Children(func() {
 			for _, section := range sections {
 				status := a.itemGroupUrgency(section[0])
@@ -249,9 +257,9 @@ func (a *app) agentList(c *ui.Context, st *agentsViewState, groups [][]agentRowI
 
 // starredList renders online starred agents flat in the order they were starred,
 // never reordering on Working/Idle changes and never folding.
-func (a *app) starredList(c *ui.Context, starred []agentRowItem, height float32, follow bool) {
+func (a *app) starredList(c *ui.Context, st *agentsViewState, starred []agentRowItem, height float32, follow bool) {
 	compact, _ := listFit(height, 0, len(starred))
-	ui.Scroll(c.Key("starred-agents")).Fill().Children(func() {
+	ui.Scroll(c.Key("starred-agents")).Fill().TrackScroll(&st.starredScroll).Children(func() {
 		ui.Column(c).FillWidth().Gap(rowGap).Children(func() {
 			for _, it := range starred {
 				var row ui.Element
@@ -348,7 +356,7 @@ func (a *app) starFilterChip(c *ui.Context, st *agentsViewState, n int) {
 		pill.Background(a.theme.Surface)
 	}
 	if pill.Changed() {
-		st.followed = 0
+		st.followed = a.lastTerminal
 	}
 }
 
@@ -443,14 +451,7 @@ func (a *app) remoteFullHeading(c *ui.Context, ag remote.Agent, localID terminal
 
 func (a *app) remoteCompactHeading(c *ui.Context, ag remote.Agent, starred bool) {
 	ui.Box(c).Width(8).Height(8).Radius(4).Shrink(0).Background(a.statusColor(ag.Status))
-	if starred {
-		ui.Row(c).Gap(4).AlignItems(ui.Center).Shrink(0).Children(func() {
-			a.starMark(c, true)
-			a.mutedAgentIcon(c, ag.Kind, 13)
-		})
-	} else {
-		a.mutedAgentIcon(c, ag.Kind, 13)
-	}
+	a.compactAgentIcon(c, ag.Kind, starred)
 	if title := remoteRowTitle(ag); title != "" {
 		ui.Text(c, remoteDisplayName(ag)).Bold().SingleLine().MinWidth(0).Ellipsis("…")
 		ui.Text(c, title).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
@@ -521,16 +522,20 @@ func (a *app) agentRow(c *ui.Context, s *terminal.Session, compact bool, groupLe
 	return row
 }
 
+func (a *app) compactAgentIcon(c *ui.Context, kind agent.Kind, starred bool) {
+	if !starred {
+		a.mutedAgentIcon(c, kind, 13)
+		return
+	}
+	ui.Row(c).Gap(4).AlignItems(ui.Center).Shrink(0).Children(func() {
+		a.starMark(c, true)
+		a.mutedAgentIcon(c, kind, 13)
+	})
+}
+
 func (a *app) compactHeading(c *ui.Context, s *terminal.Session, info agentInfo, groupLead terminal.ID, starred bool) {
 	ui.Box(c).Width(8).Height(8).Radius(4).Shrink(0).Background(a.statusColor(info.Status))
-	if starred {
-		ui.Row(c).Gap(4).AlignItems(ui.Center).Shrink(0).Children(func() {
-			a.starMark(c, true)
-			a.mutedAgentIcon(c, info.Kind, 13)
-		})
-	} else {
-		a.mutedAgentIcon(c, info.Kind, 13)
-	}
+	a.compactAgentIcon(c, info.Kind, starred)
 	a.terminalName(c, s)
 	ui.Text(c, a.rowTitle(s)).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
 	a.leadMark(c, s, groupLead)
