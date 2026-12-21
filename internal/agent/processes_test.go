@@ -14,10 +14,21 @@ func TestParseForeground(t *testing.T) {
 19843 19843 19843 ttys140  /Users/me/.local/bin/agy
 70001 70001 70001 ttys009  -zsh
 80002 80001 80001 ttys011  codex
+92114 92114 92293 ttys007  -zsh
+92293 92293 92293 ttys007  reclaude
+92299 92293 92293 ttys007  /Users/me/.local/bin/claude
+92300 92293 92293 ttys007  /Users/me/.local/bin/reclaude
+93001 93001 93001 ttys008  claude
+93002 93001 93001 ttys008  codex
+94001 94001 94001 ttys012  vim
+94002 94002 94001 ttys012  claude
  3001  3001     0 ??       claude
 19850 19843 19850 ??       /Users/me/.local/bin/agy
 `
-	want := map[string]Kind{"ttys002": Claude, "ttys000": Codex, "ttys021": Pi, "ttys139": Agy, "ttys140": Agy}
+	// Started by a launcher (007), leading another agent (008), and in the
+	// background (012).
+	want := map[string]Kind{"ttys002": Claude, "ttys000": Codex, "ttys021": Pi, "ttys139": Agy, "ttys140": Agy,
+		"ttys007": Claude, "ttys008": Claude}
 	if got := ParseForeground(output); !maps.Equal(got, want) {
 		t.Fatalf("got %v, want %v", got, want)
 	}

@@ -1,22 +1,36 @@
 package agent
 
 import (
+	"cmp"
 	"path/filepath"
 	"strconv"
 	"strings"
 )
 
 // ParseForeground reads `ps -o pid=,pgid=,tpgid=,tty=,comm=` output and
-// returns the agent leading each terminal's foreground process group.
+// returns the agent in each terminal's foreground process group: its leader,
+// or the first one a leader that is no agent runs, as a launcher does.
 func ParseForeground(output string) map[string]Kind {
-	agents := map[string]Kind{}
+	leaders, members := map[string]Kind{}, map[string]Kind{}
 	for _, line := range strings.Split(output, "\n") {
 		f := strings.Fields(line)
-		if len(f) < 5 || f[0] != f[2] || noTTY(f[3]) {
+		if len(f) < 5 || f[1] != f[2] || noTTY(f[3]) {
 			continue
 		}
-		if kind, ok := KindOf(strings.Join(f[4:], " ")); ok {
-			agents[f[3]] = kind
+		kind, ok := KindOf(strings.Join(f[4:], " "))
+		if !ok {
+			kind = ""
+		}
+		if f[0] == f[1] {
+			leaders[f[3]] = kind
+		} else if _, found := members[f[3]]; ok && !found {
+			members[f[3]] = kind
+		}
+	}
+	agents := map[string]Kind{}
+	for tty, kind := range leaders {
+		if kind = cmp.Or(kind, members[tty]); kind != "" {
+			agents[tty] = kind
 		}
 	}
 	return agents
