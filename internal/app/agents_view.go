@@ -24,9 +24,10 @@ type agentRowItem struct {
 
 // agentsViewState is what an Agents view keeps between frames.
 type agentsViewState struct {
-	room     ui.Rect     // the area under the counts, measured last frame
-	idleOpen bool        // the folded idle agents were shown
-	followed terminal.ID // the current agent last scrolled to
+	room        ui.Rect     // the area under the counts, measured last frame
+	idleOpen    bool        // the folded idle agents were shown
+	starredOnly bool        // showing only starred agents, flat in starred order
+	followed    terminal.ID // the current agent last scrolled to
 }
 
 func (a *app) agentsState(view layout.ViewID) *agentsViewState {
@@ -39,17 +40,22 @@ func (a *app) agentsState(view layout.ViewID) *agentsViewState {
 }
 
 func (a *app) agentsView(c *ui.Context, v *layout.View) {
+	st := a.agentsState(v.ID)
 	groups := a.agentDisplayGroups()
 	items := slices.Concat(groups...)
+	starred := a.starredItems(items)
+	if len(starred) == 0 {
+		st.starredOnly = false
+	}
 	ui.Column(c.Key(v.ID)).Fill().Gap(8).Padding(12).Children(func() {
 		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Start).Children(func() {
-			a.agentCounts(c, items)
+			a.agentCounts(c, items, st, starred)
 		})
 		if len(a.remoteSnap.Machines) > 0 {
 			a.remoteStatusBar(c)
 		}
-		if st := a.roleRestore; st != nil {
-			ui.Text(c, a.roleRestoreStatus(st)).FontSize(theme.Caption).TextColor(a.theme.TextMuted).SingleLine()
+		if rs := a.roleRestore; rs != nil {
+			ui.Text(c, a.roleRestoreStatus(rs)).FontSize(theme.Caption).TextColor(a.theme.TextMuted).SingleLine()
 		}
 		if len(items) == 0 {
 			ui.Column(c).Grow(1).FillWidth().AlignItems(ui.Center).Justify(ui.Center).Children(func() {
@@ -61,18 +67,28 @@ func (a *app) agentsView(c *ui.Context, v *layout.View) {
 		}
 		// The list fits its room, so the room is measured first.
 		area := ui.Box(c).Grow(1).FillWidth().MinHeight(0)
-		st, room := a.agentsState(v.ID), area.LayoutBounds()
+		room := area.LayoutBounds()
 		if room.W != st.room.W || room.H != st.room.H {
 			st.room = room
 			c.Invalidate()
 		}
+		visible := items
+		if st.starredOnly {
+			visible = starred
+		}
 		// A newly current agent is scrolled into view, once.
 		follow := a.lastTerminal != 0 && st.followed != a.lastTerminal &&
-			slices.ContainsFunc(items, func(it agentRowItem) bool { return a.itemLocalID(it) == a.lastTerminal })
+			slices.ContainsFunc(visible, func(it agentRowItem) bool { return a.itemLocalID(it) == a.lastTerminal })
 		if follow {
 			st.followed = a.lastTerminal
 		}
-		area.Children(func() { a.agentList(c, st, groups, room.H, follow) })
+		area.Children(func() {
+			if st.starredOnly {
+				a.starredList(c, starred, room.H, follow)
+			} else {
+				a.agentList(c, st, groups, room.H, follow)
+			}
+		})
 	})
 }
 
@@ -200,7 +216,7 @@ func (a *app) agentList(c *ui.Context, st *agentsViewState, groups [][]agentRowI
 		sections[len(sections)-1] = append(sections[len(sections)-1], group)
 	}
 	compact, foldIdle := listFit(height, len(sections), len(slices.Concat(groups...)))
-	ui.Scroll(c).Fill().Children(func() {
+	ui.Scroll(c.Key("all-agents")).Fill().Children(func() {
 		ui.Column(c).FillWidth().Gap(rowGap).Children(func() {
 			for _, section := range sections {
 				status := a.itemGroupUrgency(section[0])
@@ -225,6 +241,27 @@ func (a *app) agentList(c *ui.Context, st *agentsViewState, groups [][]agentRowI
 							row.ScrollIntoView()
 						}
 					}
+				}
+			}
+		})
+	})
+}
+
+// starredList renders online starred agents flat in the order they were starred,
+// never reordering on Working/Idle changes and never folding.
+func (a *app) starredList(c *ui.Context, starred []agentRowItem, height float32, follow bool) {
+	compact, _ := listFit(height, 0, len(starred))
+	ui.Scroll(c.Key("starred-agents")).Fill().Children(func() {
+		ui.Column(c).FillWidth().Gap(rowGap).Children(func() {
+			for _, it := range starred {
+				var row ui.Element
+				if it.Remote != nil {
+					row = a.remoteAgentRow(c, *it.Remote, compact)
+				} else {
+					row = a.agentRow(c, it.Session, compact, 0)
+				}
+				if follow && a.lastTerminal != 0 && a.itemLocalID(it) == a.lastTerminal {
+					row.ScrollIntoView()
 				}
 			}
 		})
@@ -275,22 +312,63 @@ func (a *app) groupRow(c *ui.Context, it agentRowItem, compact bool, groupLead t
 	return row
 }
 
-func (a *app) agentCounts(c *ui.Context, items []agentRowItem) {
+func (a *app) agentCounts(c *ui.Context, items []agentRowItem, st *agentsViewState, starred []agentRowItem) {
 	counts := map[agent.Status]int{}
 	for _, it := range items {
 		counts[a.itemStatus(it)]++
 	}
-	ui.Row(c).Grow(1).MinWidth(0).Gap(6).Wrap().Children(func() {
+	ui.Row(c).Grow(1).MinWidth(0).Gap(6).Wrap().AlignItems(ui.Center).Children(func() {
 		a.countChip(c, a.text("All", "全部"), len(items), nil)
 		for _, status := range []agent.Status{agent.Waiting, agent.Working, agent.Idle} {
 			color := a.statusColor(status)
 			a.countChip(c, a.statusName(status), counts[status], &color)
 		}
+		if len(starred) > 0 {
+			a.starFilterChip(c, st, len(starred))
+			if st.starredOnly {
+				a.starClearButton(c)
+			}
+		}
 	})
+}
+
+func (a *app) starFilterChip(c *ui.Context, st *agentsViewState, n int) {
+	pill := ui.ToggleBase(c.Key("star-filter"), &st.starredOnly).Height(24).Padding(0, 10).Gap(5).Radius(12).
+		Label(fmt.Sprintf(a.text("Starred, %d", "星标，%d"), n)).
+		Tooltip(a.text("Show starred agents only", "仅显示星标 agent")).
+		Children(func() {
+			ui.Text(c, "★").FontSize(theme.Caption).TextColor(a.theme.Warning)
+			ui.Text(c, fmt.Sprintf("%d", n)).TextColor(a.theme.Text)
+		})
+	if st.starredOnly {
+		pill.Background(a.theme.Warning.Alpha(0.16)).Border(1, a.theme.Warning)
+	} else if pill.Hovered() {
+		pill.Background(a.theme.SurfaceHover)
+	} else {
+		pill.Background(a.theme.Surface)
+	}
+	if pill.Changed() {
+		st.followed = 0
+	}
+}
+
+func (a *app) starClearButton(c *ui.Context) {
+	text := a.text("Clear", "清空")
+	btn := ui.ButtonBase(c.Key("star-clear")).Height(24).Padding(0, 6).Radius(6).
+		Label(a.text("Clear Stars", "清空星标")).
+		Tooltip(a.text("Clear starred agents", "清空星标"))
+	color := a.theme.TextMuted
+	if btn.Hovered() {
+		color = a.theme.Text
+	}
+	btn.Children(func() {
+		ui.Text(c, text).FontSize(theme.Caption).TextColor(color)
+	}).OnClick(a.clearVisibleStars)
 }
 
 func (a *app) remoteAgentRow(c *ui.Context, ag remote.Agent, compact bool) ui.Element {
 	key := remoteKey{Machine: ag.Machine, PaneID: ag.PaneID}
+	starred := a.stars.has(remoteStarKey(ag))
 	localID := a.itemLocalID(agentRowItem{Remote: &ag})
 	height := rowHeight
 	if compact {
@@ -302,11 +380,11 @@ func (a *app) remoteAgentRow(c *ui.Context, ag remote.Agent, compact bool) ui.El
 		tooltip += " · status: unknown"
 	}
 	row := ui.ButtonBase(c.Key(key)).FillWidth().Height(height).Padding(0, 10).Gap(10).Radius(6).
-		Label(fmt.Sprintf("%s, %s, %s", remoteDisplayName(ag), a.statusName(ag.Status), detail)).Children(func() {
+		Label(a.remoteAgentLabel(ag, detail, starred)).Children(func() {
 		if compact {
-			a.remoteCompactHeading(c, ag)
+			a.remoteCompactHeading(c, ag, starred)
 		} else {
-			a.remoteFullHeading(c, ag, localID, detail)
+			a.remoteFullHeading(c, ag, localID, detail, starred)
 		}
 		if localID != 0 && localID == a.lastTerminal {
 			ui.Box(c).Absolute().Left(0).Top((height - 16) / 2).Width(2).Height(16).Radius(1).Background(a.theme.Accent)
@@ -317,6 +395,8 @@ func (a *app) remoteAgentRow(c *ui.Context, ag remote.Agent, compact bool) ui.El
 	}
 	if ag.Status == agent.Waiting {
 		row.Background(a.statusColor(agent.Waiting).Alpha(0.14))
+	} else if starred {
+		row.Background(a.starTint())
 	}
 	if localID != 0 && localID == a.peek.id {
 		row.Border(2, a.theme.Accent)
@@ -327,14 +407,23 @@ func (a *app) remoteAgentRow(c *ui.Context, ag remote.Agent, compact bool) ui.El
 		} else {
 			a.peekRemote(key)
 		}
-	})
+	}).ContextMenu(func(m *ui.Menu) { a.remoteAgentMenu(m, ag) })
 	return row
 }
 
-func (a *app) remoteFullHeading(c *ui.Context, ag remote.Agent, localID terminal.ID, detail string) {
+func (a *app) remoteAgentLabel(ag remote.Agent, detail string, starred bool) string {
+	label := fmt.Sprintf("%s, %s, %s", remoteDisplayName(ag), a.statusName(ag.Status), detail)
+	if starred {
+		label += a.text(", starred", "，已星标")
+	}
+	return label
+}
+
+func (a *app) remoteFullHeading(c *ui.Context, ag remote.Agent, localID terminal.ID, detail string, starred bool) {
 	ui.Box(c).Width(8).Height(8).Radius(4).Shrink(0).Background(a.statusColor(ag.Status))
 	ui.Column(c).Grow(1).MinWidth(0).Children(func() {
 		ui.Row(c).FillWidth().Gap(4).AlignItems(ui.Center).Children(func() {
+			a.starMark(c, starred)
 			a.mutedAgentIcon(c, ag.Kind, 13)
 			if title := remoteRowTitle(ag); title != "" {
 				ui.Text(c, remoteDisplayName(ag)).Bold().SingleLine().MinWidth(0).Ellipsis("…")
@@ -352,9 +441,16 @@ func (a *app) remoteFullHeading(c *ui.Context, ag remote.Agent, localID terminal
 	a.machinePill(c, ag.Machine)
 }
 
-func (a *app) remoteCompactHeading(c *ui.Context, ag remote.Agent) {
+func (a *app) remoteCompactHeading(c *ui.Context, ag remote.Agent, starred bool) {
 	ui.Box(c).Width(8).Height(8).Radius(4).Shrink(0).Background(a.statusColor(ag.Status))
-	a.mutedAgentIcon(c, ag.Kind, 13)
+	if starred {
+		ui.Row(c).Gap(4).AlignItems(ui.Center).Shrink(0).Children(func() {
+			a.starMark(c, true)
+			a.mutedAgentIcon(c, ag.Kind, 13)
+		})
+	} else {
+		a.mutedAgentIcon(c, ag.Kind, 13)
+	}
 	if title := remoteRowTitle(ag); title != "" {
 		ui.Text(c, remoteDisplayName(ag)).Bold().SingleLine().MinWidth(0).Ellipsis("…")
 		ui.Text(c, title).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
@@ -396,9 +492,10 @@ func (a *app) countChip(c *ui.Context, name string, n int, dot *ui.Color) {
 // unless that is its group's, whose line marks it.
 func (a *app) agentRow(c *ui.Context, s *terminal.Session, compact bool, groupLead terminal.ID) ui.Element {
 	info := a.agents[s.ID]
-	height, content := rowHeight, func() { a.agentHeading(c, s, info, groupLead) }
+	starred := a.stars.has(localStarKey(s.ID))
+	height, content := rowHeight, func() { a.agentHeading(c, s, info, groupLead, starred) }
 	if compact {
-		height, content = compactRowHeight, func() { a.compactHeading(c, s, info, groupLead) }
+		height, content = compactRowHeight, func() { a.compactHeading(c, s, info, groupLead, starred) }
 	}
 	row := ui.ButtonBase(c.Key(s.ID)).FillWidth().Height(height).Padding(0, 10).Gap(10).Radius(6).
 		Label(a.agentLabel(s)).Children(func() {
@@ -414,6 +511,8 @@ func (a *app) agentRow(c *ui.Context, s *terminal.Session, compact bool, groupLe
 		row.Background(a.statusColor(agent.Waiting).Alpha(0.14))
 	} else if a.taskOwnerChosen(s.ID) {
 		row.Background(a.taskTint())
+	} else if starred {
+		row.Background(a.starTint())
 	}
 	if s.ID == a.peek.id {
 		row.Border(2, a.theme.Accent)
@@ -422,9 +521,16 @@ func (a *app) agentRow(c *ui.Context, s *terminal.Session, compact bool, groupLe
 	return row
 }
 
-func (a *app) compactHeading(c *ui.Context, s *terminal.Session, info agentInfo, groupLead terminal.ID) {
+func (a *app) compactHeading(c *ui.Context, s *terminal.Session, info agentInfo, groupLead terminal.ID, starred bool) {
 	ui.Box(c).Width(8).Height(8).Radius(4).Shrink(0).Background(a.statusColor(info.Status))
-	a.mutedAgentIcon(c, info.Kind, 13)
+	if starred {
+		ui.Row(c).Gap(4).AlignItems(ui.Center).Shrink(0).Children(func() {
+			a.starMark(c, true)
+			a.mutedAgentIcon(c, info.Kind, 13)
+		})
+	} else {
+		a.mutedAgentIcon(c, info.Kind, 13)
+	}
 	a.terminalName(c, s)
 	ui.Text(c, a.rowTitle(s)).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
 	a.leadMark(c, s, groupLead)
@@ -454,10 +560,11 @@ func (a *app) clickAgent(id terminal.ID, reveal bool) {
 	}
 }
 
-func (a *app) agentHeading(c *ui.Context, s *terminal.Session, info agentInfo, groupLead terminal.ID) {
+func (a *app) agentHeading(c *ui.Context, s *terminal.Session, info agentInfo, groupLead terminal.ID, starred bool) {
 	ui.Box(c).Width(8).Height(8).Radius(4).Shrink(0).Background(a.statusColor(info.Status))
 	ui.Column(c).Grow(1).MinWidth(0).Children(func() {
 		ui.Row(c).FillWidth().Gap(4).AlignItems(ui.Center).Children(func() {
+			a.starMark(c, starred)
 			a.mutedAgentIcon(c, info.Kind, 13)
 			a.terminalName(c, s)
 			ui.Text(c, a.rowTitle(s)).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
@@ -587,6 +694,9 @@ func (a *app) agentLabel(s *terminal.Session) string {
 	}
 	if n := len(a.heldSends[s.ID]); n > 0 {
 		label += fmt.Sprintf(a.text(", %d waiting to send", "，%d 条待发"), n)
+	}
+	if a.stars.has(localStarKey(s.ID)) {
+		label += a.text(", starred", "，已星标")
 	}
 	if s.ID == a.lastTerminal {
 		label += a.text(", current", "，当前")

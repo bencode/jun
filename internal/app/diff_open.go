@@ -75,14 +75,10 @@ func (a *app) reviewItems() []paletteItem {
 	return items
 }
 
-// agentMenu offers the changes of the worktree a current project's agent
-// works in.
-func (a *app) agentMenu(m *ui.Menu, s *terminal.Session) {
-	project := a.state.CurrentProject()
-	if project == nil || s.ProjectName != project.Name {
-		return
-	}
-	if !m.Item(a.text("Review Changes", "查看改动")).Chosen() {
+// reviewChangesItem adds the "Review Changes" item to an agent's context menu
+// for an agent running in the current project.
+func (a *app) reviewChangesItem(m *ui.Menu, s *terminal.Session, project *layout.Project) {
+	if !m.Item(a.text("Review Changes", "查看改动")).ID("review-changes").Chosen() {
 		return
 	}
 	dir := agentDir(s)
