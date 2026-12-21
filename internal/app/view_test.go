@@ -10,6 +10,32 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+// TestMain isolates app tests from the developer's real agent session
+// histories; tests that need fixtures override these variables via t.Setenv.
+func TestMain(m *testing.M) {
+	dir, err := os.MkdirTemp("", "jun-app-test-")
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "create test session dir: %v\n", err)
+		os.Exit(1)
+	}
+	for _, env := range []string{
+		"CODEX_HOME",
+		"CLAUDE_CONFIG_DIR",
+		"ANTIGRAVITY_APP_DATA_DIR",
+		"PI_CODING_AGENT_DIR",
+		"PI_CODING_AGENT_SESSION_DIR",
+	} {
+		if err := os.Setenv(env, dir); err != nil {
+			_ = os.RemoveAll(dir)
+			fmt.Fprintf(os.Stderr, "set %s: %v\n", env, err)
+			os.Exit(1)
+		}
+	}
+	code := m.Run()
+	_ = os.RemoveAll(dir)
+	os.Exit(code)
+}
+
 func testNewApp(t *testing.T) *app {
 	t.Helper()
 	shell := filepath.Join(t.TempDir(), "shell")
