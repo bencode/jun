@@ -47,13 +47,11 @@ func TestAgentStarsOrderAndPruning(t *testing.T) {
 		t.Fatalf("order %v, want %v", got, want)
 	}
 
-	// pruneLocal removes closed terminal IDs, leaving other local and remote stars.
-	stars.pruneLocal([]terminal.ID{l2.Local})
+	// pruneLocalLive drops missing local terminals (closed or exited to bare shell), leaving surviving local and remote stars.
+	stars.pruneLocalLive(map[terminal.ID]agentInfo{l1.Local: {Kind: agent.Claude, Status: agent.Idle}})
 	if stars.has(l2) || !stars.has(l1) || !stars.has(air1) {
-		t.Fatalf("after pruneLocal: %v", gotKeys())
+		t.Fatalf("after pruneLocalLive (l1 alive): %v", gotKeys())
 	}
-
-	// pruneLocalLive drops a local terminal that returned to bare shell (no longer in agents).
 	stars.pruneLocalLive(map[terminal.ID]agentInfo{})
 	if stars.has(l1) {
 		t.Fatal("pruneLocalLive kept local star after agent exited to shell")
@@ -363,5 +361,57 @@ func TestAgentStarsShortWindowDoesNotFold(t *testing.T) {
 	tt.Frame()
 	if _, ok := tt.Find(a.agentLabel(sessions[0])); !ok {
 		t.Fatal("starred idle agent was folded in starred-only mode")
+	}
+}
+
+func TestAgentStarsPreservesScrollOnToggle(t *testing.T) {
+	a, tt, sessions := agentsApp(t)
+	a.state.CenterPercent = 76
+	for _, k := range []layout.ViewKind{layout.ViewTasks, layout.ViewMessages} {
+		a.toggleGlobalView(a.globalOf(k).ID)
+	}
+	// Make enough Working agents so the list overflows and is scrollable.
+	addAgents(t, a,
+		agent.Working, agent.Working, agent.Working, agent.Working,
+		agent.Working, agent.Working, agent.Working, agent.Working,
+		agent.Working, agent.Working, agent.Working, agent.Working,
+	)
+	resize(tt, 1440, 420)
+
+	// Focus the top Waiting agent as the current terminal so we verify returning
+	// from starred-only keeps the scroll offset instead of jumping back to it.
+	a.lastTerminal = sessions[2].ID
+	tt.Frame()
+
+	st := a.agentsState(a.globalOf(layout.ViewAgents).ID)
+	a.stars.toggle(localStarKey(sessions[1].ID), "")
+	tt.Frame()
+
+	first := row(t, tt, a, sessions[2])
+	tt.Scroll(first.X+first.W/2, first.Y+first.H/2, 0, 200)
+	tt.Frame()
+	if st.allScroll.Y <= 0 {
+		t.Fatalf("expected full list to scroll down, got Y=%v", st.allScroll.Y)
+	}
+	wantY := st.allScroll.Y
+	lastSession := a.terminals.All()[len(a.terminals.All())-1]
+	wantRowY := row(t, tt, a, lastSession).Y
+
+	// Toggle starred-only on, then off: full list must stay at wantY.
+	click(t, tt, "Starred, 1")
+	tt.Frame()
+	if !st.starredOnly {
+		t.Fatal("expected starredOnly to be active")
+	}
+	click(t, tt, "Starred, 1")
+	tt.Frame()
+	if st.starredOnly {
+		t.Fatal("expected starredOnly to be inactive")
+	}
+	if st.allScroll.Y != wantY {
+		t.Fatalf("full list scroll changed after toggle: got %v, want %v", st.allScroll.Y, wantY)
+	}
+	if gotRowY := row(t, tt, a, lastSession).Y; gotRowY != wantRowY {
+		t.Fatalf("bottom row Y moved after toggle: got %v, want %v", gotRowY, wantRowY)
 	}
 }

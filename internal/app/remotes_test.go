@@ -36,19 +36,52 @@ func TestRemoteAgentsViewMultiMachineAndOfflineLine(t *testing.T) {
 				State:     remote.StateOffline,
 				LastError: "Connection timed out",
 			},
+			{
+				Config: settings.Remote{Name: "box", SSH: "box-host"},
+				State:  remote.StateConnecting,
+			},
 		},
 	})
 	tt.Frame()
 	tt.Frame()
 
 	texts := tt.Texts()
-	for _, want := range []string{"All 2", "Waiting 1", "Working 1", "air 1", "mini 1", "gpu offline", "agy-term-web", "air · w1:p1 · term-web · Agy", "欧拉", "mini · w1:p2 · api-srv · Claude"} {
+	for _, want := range []string{"All 2", "Waiting 1", "Working 1", "gpu offline", "box connecting…", "agy-term-web", "air · w1:p1 · term-web · Agy", "欧拉", "mini · w1:p2 · api-srv · Claude"} {
 		if !slices.Contains(texts, want) {
 			t.Fatalf("missing %q in rendered texts: %v", want, texts)
 		}
 	}
+	for _, hidden := range []string{"air 1", "mini 1"} {
+		if slices.Contains(texts, hidden) {
+			t.Fatalf("connected machine %q should not show in status bar: %v", hidden, texts)
+		}
+	}
 	if slices.Contains(texts, "No agents running") {
 		t.Fatalf("remote-only view erroneously showed empty state: %v", texts)
+	}
+	airRowWithBar, ok := tt.Find("agy-term-web")
+	if !ok {
+		t.Fatal("missing agy-term-web row with status bar")
+	}
+
+	// When all configured remotes are connected, the status bar row takes no space.
+	a.applyRemoteSnapshot(remote.Snapshot{
+		Machines: a.remoteSnap.Machines[:2],
+	})
+	tt.Frame()
+	tt.Frame()
+	texts = tt.Texts()
+	for _, hidden := range []string{"air 1", "mini 1", "gpu offline", "box connecting…"} {
+		if slices.Contains(texts, hidden) {
+			t.Fatalf("unexpected status bar text %q when all machines connected: %v", hidden, texts)
+		}
+	}
+	airRowNoBar, ok := tt.Find("agy-term-web")
+	if !ok {
+		t.Fatal("missing agy-term-web row without status bar")
+	}
+	if !(airRowNoBar.Y < airRowWithBar.Y) {
+		t.Fatalf("status bar still took space when all machines connected: withBar.Y=%v, noBar.Y=%v", airRowWithBar.Y, airRowNoBar.Y)
 	}
 
 	// Add a local Waiting agent with the same name "欧拉" and verify local comes before remote within Waiting.

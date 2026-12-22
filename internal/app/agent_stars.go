@@ -64,15 +64,6 @@ func (s *agentStars) clear(keys []starKey) {
 	s.entries = slices.DeleteFunc(s.entries, func(e starEntry) bool { return drop[e.Key] })
 }
 
-func (s *agentStars) pruneLocal(closed []terminal.ID) {
-	if len(closed) == 0 || len(s.entries) == 0 {
-		return
-	}
-	s.entries = slices.DeleteFunc(s.entries, func(e starEntry) bool {
-		return e.Key.Local != 0 && slices.Contains(closed, e.Key.Local)
-	})
-}
-
 func (s *agentStars) pruneLocalLive(agents map[terminal.ID]agentInfo) {
 	if len(s.entries) == 0 {
 		return
@@ -131,35 +122,26 @@ func (a *app) starredItems(items []agentRowItem) []agentRowItem {
 	return out
 }
 
-func (a *app) onlineStarKeys() []starKey {
-	items := slices.Concat(a.agentDisplayGroups()...)
-	keys := make([]starKey, len(items))
-	for i, it := range items {
-		keys[i] = itemStarKey(it)
-	}
-	return keys
-}
-
-func (a *app) hasVisibleStars() bool {
+func (a *app) visibleStarred() []agentRowItem {
 	if len(a.stars.entries) == 0 {
-		return false
+		return nil
 	}
-	for _, k := range a.onlineStarKeys() {
-		if a.stars.has(k) {
-			return true
-		}
-	}
-	return false
+	return a.starredItems(slices.Concat(a.agentDisplayGroups()...))
 }
 
 // clearVisibleStars clears all currently online starred agents (leaving stars
 // on temporarily offline remote machines intact) and exits starred-only mode
 // across all Agents views.
 func (a *app) clearVisibleStars() {
-	a.stars.clear(a.onlineStarKeys())
+	starred := a.visibleStarred()
+	keys := make([]starKey, len(starred))
+	for i, it := range starred {
+		keys[i] = itemStarKey(it)
+	}
+	a.stars.clear(keys)
 	for _, st := range a.agentViews {
 		st.starredOnly = false
-		st.followed = 0
+		st.followed = a.lastTerminal
 	}
 }
 
@@ -179,7 +161,7 @@ func (a *app) starMenuItems(m *ui.Menu, key starKey, remoteTID string) {
 	if m.Item(label).ID("star").Chosen() {
 		a.stars.toggle(key, remoteTID)
 	}
-	if a.hasVisibleStars() && m.Item(a.text("Clear Stars", "清空星标")).ID("clear-stars").Chosen() {
+	if len(a.visibleStarred()) > 0 && m.Item(a.text("Clear Stars", "清空星标")).ID("clear-stars").Chosen() {
 		a.clearVisibleStars()
 	}
 }
